@@ -11,6 +11,7 @@ function niceTicks(min, max, n = 5) {
   const hi = Math.ceil(max / step) * step;
   const t = [];
   for (let v = lo; v <= hi + step / 2; v += step) t.push(Math.round(v));
+  if (t.length < 2) t.push(Math.round(lo + step));
   return t;
 }
 
@@ -28,7 +29,8 @@ function cashChart(r) {
   const H = 270; const m = { l: 62, r: 70, t: 18, b: 36 };
   const vals = r.ending;
   const lo = Math.min(...vals, r.minBuffer, 0);
-  const hi = Math.max(...vals, r.minBuffer) * 1.08;
+  // keep a real range when every week is the same (e.g. a new company with no cash yet)
+  const hi = Math.max(Math.max(...vals, r.minBuffer) * 1.08, lo + 1000);
   const ticks = niceTicks(lo, hi);
   const y = (v) => m.t + (H - m.t - m.b) * (1 - (v - ticks[0]) / (ticks[ticks.length - 1] - ticks[0]));
   const step = (W - m.l - m.r) / (vals.length - 1);
