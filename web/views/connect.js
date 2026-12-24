@@ -24,6 +24,27 @@ const SYSTEMS = {
     ],
     note: 'Beta: bank balances are read in your base currency. Check them against NetSuite after the first refresh.',
   },
+  intacct: {
+    title: 'Connect Sage Intacct (beta)',
+    sub: 'Uses your company\'s own Sage Web Services licence. Your Intacct admin sets this up once.',
+    steps: `<ol class="steps">
+      <li><b>Check you have a Web Services licence.</b> It gives you a sender ID and sender password. Many companies already have one for other integrations; if not, your Sage account manager sells it.</li>
+      <li><b>Turn on Web Services.</b> Company, Admin, Subscriptions: Web Services must be on.</li>
+      <li><b>Authorize the sender ID.</b> Company, Setup, Company, Security tab, Web Services authorizations: add your sender ID.</li>
+      <li><b>Create a read-only Web Services user.</b> Company, Admin, Web Services users, Add. Give it read-only access to Accounts Receivable, Accounts Payable, Cash Management and General Ledger.</li>
+      <li><b>Company ID</b> is the one you type when you sign in to Intacct. Add an entity ID only if your company uses multiple entities and you want one of them.</li>
+    </ol>`,
+    fields: [
+      ['senderId', 'Sender ID', 'text', ''],
+      ['senderPassword', 'Sender password', 'password', ''],
+      ['companyId', 'Company ID', 'text', ''],
+      ['userId', 'Web Services user ID', 'text', ''],
+      ['userPassword', 'Web Services user password', 'password', ''],
+      ['entityId', 'Entity ID (optional)', 'text', ''],
+    ],
+    optional: ['entityId'],
+    note: 'Beta: bank balances are your last reconciled balance plus ledger activity since. Check them against Intacct after the first refresh.',
+  },
   stripe: {
     title: 'Connect Stripe',
     sub: 'Adds money waiting in Stripe and when it pays out to your bank.',
@@ -65,7 +86,7 @@ export function openConnect(kind, { registered, onDone }) {
   f.onsubmit = async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(sys.fields.map(([k]) => [k, f.querySelector(`#c-${k}`).value.trim()]));
-    if (Object.values(body).some((v) => !v)) { err.textContent = 'Fill in every box.'; err.hidden = false; return; }
+    if (Object.entries(body).some(([k, v]) => !v && !(sys.optional || []).includes(k))) { err.textContent = 'Fill in every box.'; err.hidden = false; return; }
     const btn = f.querySelector('#c-go');
     btn.disabled = true; btn.textContent = 'Connecting';
     err.hidden = true;

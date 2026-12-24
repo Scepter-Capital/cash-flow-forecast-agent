@@ -12,7 +12,7 @@ import { DELAY_ORDERS } from './engine/plan.js';
 import { money, shortDate } from './engine/format.js';
 import { addDays, todayLocal } from './engine/dates.js';
 import { buildWorkbook } from './export.js';
-import { loadState, saveState, dataDir, syncQuickBooks, syncNetSuite, syncStripe, loadSecrets } from './server.js';
+import { loadState, saveState, dataDir, syncQuickBooks, syncNetSuite, syncIntacct, syncStripe, loadSecrets } from './server.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DISCLAIMER = 'Educational tool. Not accounting, lending, investment or tax advice.';
@@ -226,7 +226,7 @@ export const TOOLS = [
   },
   {
     name: 'refresh_data',
-    description: 'Refresh the forecast from the connected accounting system (QuickBooks or NetSuite) and Stripe, so it uses today\'s balances, invoices and bills.',
+    description: 'Refresh the forecast from the connected accounting system (QuickBooks, NetSuite or Sage Intacct) and Stripe, so it uses today\'s balances, invoices and bills.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     async run() {
       const state = need();
@@ -234,8 +234,9 @@ export const TOOLS = [
       const out = [];
       if (state.source === 'quickbooks' && sec.qbo) out.push(...(await syncQuickBooks()).summary);
       else if (state.source === 'netsuite' && sec.netsuite) out.push(...(await syncNetSuite()).summary);
+      else if (state.source === 'intacct' && sec.intacct) out.push(...(await syncIntacct()).summary);
       if (sec.stripe && loadState()?.connections?.stripe) out.push(...(await syncStripe()).summary);
-      if (!out.length) return { text: 'Nothing is connected to refresh from. Upload new files in the app (start_app), or connect QuickBooks, NetSuite or Stripe there.' };
+      if (!out.length) return { text: 'Nothing is connected to refresh from. Upload new files in the app (start_app), or connect QuickBooks, NetSuite, Sage Intacct or Stripe there.' };
       return { text: ['Refreshed.', ...out.map((x) => `- ${x}`)].join('\n') };
     },
   },

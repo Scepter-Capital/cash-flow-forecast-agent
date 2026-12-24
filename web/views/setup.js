@@ -301,14 +301,15 @@ export function render(app) {
           const q = app.connect?.quickbooks;
           if (q?.connected) return `<p><b>Connected to QuickBooks${q.company ? `: ${esc(q.company)}` : ''}</b>${q.env === 'sandbox' ? ' (test company)' : ''}.${q.lastSync ? ` Last refreshed ${esc(new Date(q.lastSync).toLocaleString())}.` : ''} Read-only: nothing is ever changed in QuickBooks.</p>
             <button class="btn small" data-act="qbo-sync-setup">Refresh from QuickBooks</button> <button class="btn small ghost" data-act="qbo-off">Disconnect QuickBooks</button>`;
-          if (q?.available && !app.connect?.netsuite?.connected) return `<a class="btn small" href="${qboStartUrl()}">Connect QuickBooks</a>`;
+          if (q?.available && !app.connect?.netsuite?.connected && !app.connect?.intacct?.connected) return `<a class="btn small" href="${qboStartUrl()}">Connect QuickBooks</a>`;
           return '';
         })()}
-        ${[['netsuite', 'NetSuite', 'NetSuite (beta)'], ['stripe', 'Stripe', 'Stripe']].map(([k, n, label]) => {
+        ${[['netsuite', 'NetSuite', 'NetSuite (beta)'], ['intacct', 'Sage Intacct', 'Sage Intacct (beta)'], ['stripe', 'Stripe', 'Stripe']].map(([k, n, label]) => {
           const c = app.connect?.[k];
           if (c?.connected) return `<p><b>Connected to ${label}${c.company ? `: ${esc(c.company)}` : ''}</b>.${c.lastSync ? ` Last refreshed ${esc(new Date(c.lastSync).toLocaleString())}.` : ''} Read-only: nothing is ever changed in ${n}.</p>
             <button class="btn small" data-sys-sync="${k}">Refresh from ${n}</button> <button class="btn small ghost" data-sys-off="${k}">Disconnect ${n}</button>`;
-          if (k === 'netsuite' && app.connect?.quickbooks?.connected) return '';
+          const acct = ['quickbooks', 'netsuite', 'intacct'].filter((x) => x !== k && app.connect?.[x]?.connected);
+          if (k !== 'stripe' && acct.length) return '';
           return `<button class="btn small" data-sys-on="${k}">Connect ${label}</button>`;
         }).join(' ')}
         <a class="btn small ghost" href="#upload">Upload new files</a>
@@ -480,7 +481,7 @@ export function bind(app, root) {
   root.querySelectorAll('[data-sys-on]').forEach((b) => b.addEventListener('click', () => connectSystem(b.dataset.sysOn)));
   root.querySelectorAll('[data-sys-sync]').forEach((b) => b.addEventListener('click', () => syncSystem(b.dataset.sysSync)));
   root.querySelectorAll('[data-sys-off]').forEach((b) => b.addEventListener('click', () => {
-    const n = b.dataset.sysOff === 'netsuite' ? 'NetSuite' : 'Stripe';
+    const n = { netsuite: 'NetSuite', intacct: 'Sage Intacct', stripe: 'Stripe' }[b.dataset.sysOff];
     if (confirm(`Disconnect ${n}? Your forecast stays, but it will no longer refresh from ${n}. The saved credentials are deleted from this computer.`)) disconnectSystem(b.dataset.sysOff);
   }));
   root.querySelector('[data-act="wipe"]').addEventListener('click', () => {

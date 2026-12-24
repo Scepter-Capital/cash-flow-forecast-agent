@@ -2,7 +2,7 @@
 
 **A free, open-source 13-week cash flow forecast that builds itself from your books.**
 
-Connect QuickBooks or NetSuite, add Stripe, or upload exports from any accounting system. The forecast fills itself in: bank balances, customer invoices, supplier bills, payroll, rent, card and loan payments, and sales tax. Your only job is to say when you plan to pay your bills.
+Connect QuickBooks, NetSuite or Sage Intacct, add Stripe, or upload exports from any accounting system. The forecast fills itself in: bank balances, customer invoices, supplier bills, payroll, rent, card and loan payments, and sales tax. Your only job is to say when you plan to pay your bills.
 
 Then ask the questions founders lose sleep over:
 
@@ -48,6 +48,7 @@ One click gives you a workbook with live formulas: the 13-week forecast, every i
 |---|---|
 | **QuickBooks Online** | Click Connect, sign in with Intuit. Read-only. |
 | **NetSuite** (beta) | Your NetSuite admin creates a read-only access token once. The app walks them through it. |
+| **Sage Intacct** (beta) | Uses your company's own Sage Web Services licence (sender ID) and a read-only Web Services user. The app walks your admin through it. |
 | **Stripe** | Paste a restricted, read-only key. Adds the balance waiting in Stripe and its payout timing. |
 | **Any other system** | Upload your AR aging, AP aging and bank transactions as CSV, Excel or OFX/QFX. Reads the standard export layouts of QuickBooks, Xero, NetSuite and Sage Intacct, and most bank downloads. |
 | **Just looking** | Open the sample company. |
@@ -114,7 +115,7 @@ node bin/cff.js
 | `what_if` | Tries changes without saving: move a bill, a customer paying late, a new hire, sales up or down |
 | `explain_checks` | Each problem in plain English, with the fix |
 | `choose_delay_order` | Saves your choice of which bills get delayed first |
-| `refresh_data` | Pulls today's numbers from QuickBooks, NetSuite and Stripe |
+| `refresh_data` | Pulls today's numbers from QuickBooks, NetSuite, Sage Intacct and Stripe |
 | `export_excel` | Saves the Excel workbook |
 
 ---
@@ -122,7 +123,7 @@ node bin/cff.js
 ## Privacy
 
 - **Your financial data stays on your computer**, in `~/.cash-flow-forecast`. Keys and sign-in tokens are stored there too and never shown in the browser.
-- **Connections are read-only.** Nothing is ever changed in QuickBooks, NetSuite or Stripe.
+- **Connections are read-only.** Nothing is ever changed in QuickBooks, NetSuite, Sage Intacct or Stripe.
 - **Network calls go only to** the systems you connect, a free public exchange-rate service (European Central Bank rates), your own email server for alerts, and Scepter's connection service for the QuickBooks sign-in.
 - **The connection service** exists so you don't need your own Intuit developer account. It completes the sign-in and passes the tokens back to your computer. It stores nothing and never sees your financial data, which goes straight from QuickBooks to you. Its code is in [`broker/`](broker).
 - **Registration** sends your name, company and email to Scepter Capital, once. See the [privacy policy](https://www.sceptercapital.net/privacy-policy) and [terms of use](https://www.sceptercapital.net/terms).

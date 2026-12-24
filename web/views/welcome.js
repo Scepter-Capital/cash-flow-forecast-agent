@@ -4,7 +4,7 @@ const SYSTEMS = [
   ['QuickBooks Online', 'Sign in with Intuit. Reads bank balances, open invoices and open bills.'],
   ['Xero', 'Sign in with Xero. Reads bank balances, open invoices and open bills.'],
   ['NetSuite', 'Beta. Your NetSuite admin creates a read-only access token once. We walk them through it.'],
-  ['Sage Intacct', 'Your Intacct admin adds a Web Services user once. We walk them through it.'],
+  ['Sage Intacct', 'Beta. Uses your company\'s own Sage Web Services licence and a read-only user. We walk your admin through it.'],
   ['Upload files', 'AR aging, AP aging and bank transactions exported from any accounting system.'],
 ];
 
@@ -24,7 +24,8 @@ export function render(app) {
         ${n === 'Upload files' ? '<a class="btn small" href="#upload">Upload files</a>'
     : n === 'QuickBooks Online' && app.connect?.quickbooks?.available ? `<a class="btn small" href="${qboStartUrl()}">Connect QuickBooks</a>`
       : n === 'NetSuite' ? '<button class="btn small" data-act="ns-on">Connect NetSuite</button>'
-      : '<span class="badge">Coming in the next build</span>'}
+      : n === 'Sage Intacct' ? '<button class="btn small" data-act="si-on">Connect Sage Intacct</button>'
+      : '<span class="badge">Coming soon. Upload Xero exports for now.</span>'}
       </div>`).join('')}
     </div>
     <div class="promise">
@@ -37,6 +38,7 @@ export function render(app) {
 
 export function bind(app, root) {
   root.querySelector('[data-act="ns-on"]')?.addEventListener('click', () => connectSystem('netsuite'));
+  root.querySelector('[data-act="si-on"]')?.addEventListener('click', () => connectSystem('intacct'));
   root.querySelector('[data-act="sample"]').addEventListener('click', (e) => {
     e.currentTarget.disabled = true;
     loadSample();

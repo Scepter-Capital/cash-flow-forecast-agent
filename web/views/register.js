@@ -3,7 +3,7 @@
 
 import { esc } from '../util.js';
 
-const SYSTEM = { quickbooks: 'QuickBooks', netsuite: 'NetSuite', stripe: 'Stripe' };
+const SYSTEM = { quickbooks: 'QuickBooks', netsuite: 'NetSuite', intacct: 'Sage Intacct', stripe: 'Stripe' };
 
 async function post(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

@@ -123,7 +123,7 @@ export async function syncQuickBooks({ quiet = false } = {}) {
 }
 
 // NetSuite (beta) and Stripe: credentials pasted into a dialog.
-const NAMES = { quickbooks: 'QuickBooks', netsuite: 'NetSuite', stripe: 'Stripe' };
+const NAMES = { quickbooks: 'QuickBooks', netsuite: 'NetSuite', intacct: 'Sage Intacct', stripe: 'Stripe' };
 function landed({ state, summary }) {
   app.ui.importSummary = summary;
   app.ui.syncError = null;

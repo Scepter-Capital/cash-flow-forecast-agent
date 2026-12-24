@@ -14,6 +14,7 @@ import * as schedule from './schedule.js';
 import * as qbo from './connectors/quickbooks.js';
 import * as netsuite from './connectors/netsuite.js';
 import * as stripe from './connectors/stripe.js';
+import * as intacct from './connectors/intacct.js';
 import { applyImports, blankState } from './engine/imports.js';
 import { buildWorkbook } from './export.js';
 
@@ -122,6 +123,11 @@ export async function syncNetSuite(today = todayLocal()) {
   if (!c) throw new Error('NetSuite is not connected.');
   return applyPull('netsuite', 'NetSuite', await netsuite.pull(c, today), today);
 }
+export async function syncIntacct(today = todayLocal()) {
+  const c = secretOf('intacct');
+  if (!c) throw new Error('Sage Intacct is not connected.');
+  return applyPull('intacct', 'Sage Intacct', await intacct.pull(c, today), today);
+}
 export async function syncStripe(today = todayLocal()) {
   const key = secretOf('stripe')?.key;
   if (!key) throw new Error('Stripe is not connected.');
@@ -178,6 +184,9 @@ export async function runCheck(appUrl = 'http://127.0.0.1:4813/') {
   }
   if (secretOf('netsuite') && loadState()?.source === 'netsuite') {
     try { await syncNetSuite(); } catch { /* check with the last data */ }
+  }
+  if (secretOf('intacct') && loadState()?.source === 'intacct') {
+    try { await syncIntacct(); } catch { /* check with the last data */ }
   }
   if (secretOf('stripe') && loadState()?.connections?.stripe) {
     try { await syncStripe(); } catch { /* check with the last data */ }
@@ -277,7 +286,7 @@ export function createServer({ port }) {
           maybeAlert(state, `http://127.0.0.1:${port}/`).catch(() => {});
           return send(res, 200, { ok: true, updatedAt: state.updatedAt });
         }
-        if (req.method === 'DELETE') { await qbo.revoke(qboStore).catch(() => {}); setSecret('netsuite', null); setSecret('stripe', null); deleteState(); return send(res, 200, { ok: true }); }
+        if (req.method === 'DELETE') { await qbo.revoke(qboStore).catch(() => {}); setSecret('netsuite', null); setSecret('intacct', null); setSecret('stripe', null); deleteState(); return send(res, 200, { ok: true }); }
       }
       if (p === '/api/alerts' && req.method === 'GET') {
         return send(res, 200, { passwordSet: !!loadSecrets().smtpPassword, log: loadLog().slice(-10).reverse() });
@@ -351,15 +360,15 @@ export function createServer({ port }) {
         const reg = registration();
         const conn = loadState()?.connections || {};
         const other = (k) => ({ available: true, connected: !!secretOf(k), error: connErrors[k] || null, company: conn[k]?.company || null, lastSync: conn[k]?.lastSync || null });
-        return send(res, 200, { registration: reg ? { name: reg.name, company: reg.company, email: reg.email } : null, quickbooks: { available: qbo.available(), mode: qbo.config().mode, connected: !!t, env: t?.env || qbo.config().env, error: qboError, company: conn.quickbooks?.company || null, lastSync: conn.quickbooks?.lastSync || null }, netsuite: other('netsuite'), stripe: other('stripe') });
+        return send(res, 200, { registration: reg ? { name: reg.name, company: reg.company, email: reg.email } : null, quickbooks: { available: qbo.available(), mode: qbo.config().mode, connected: !!t, env: t?.env || qbo.config().env, error: qboError, company: conn.quickbooks?.company || null, lastSync: conn.quickbooks?.lastSync || null }, netsuite: other('netsuite'), intacct: other('intacct'), stripe: other('stripe') });
       }
       // NetSuite and Stripe: save credentials (after the free registration),
       // refresh, disconnect. Credentials are checked by a first refresh and
       // only kept if it works.
-      const m = /^\/api\/connect\/(netsuite|stripe)\/(connect|sync|disconnect)$/.exec(p);
+      const m = /^\/api\/connect\/(netsuite|intacct|stripe)\/(connect|sync|disconnect)$/.exec(p);
       if (m && req.method === 'POST') {
         const [, kind, action] = m;
-        const run = kind === 'netsuite' ? syncNetSuite : syncStripe;
+        const run = { netsuite: syncNetSuite, intacct: syncIntacct, stripe: syncStripe }[kind];
         if (action === 'disconnect') {
           setSecret(kind, null);
           const st = loadState();
@@ -371,8 +380,10 @@ export function createServer({ port }) {
           const b = JSON.parse((await readBody(req, 8192)) || '{}');
           const creds = kind === 'netsuite'
             ? { account: netsuite.normAccount(b.account), consumerKey: String(b.consumerKey || '').trim(), consumerSecret: String(b.consumerSecret || '').trim(), tokenId: String(b.tokenId || '').trim(), tokenSecret: String(b.tokenSecret || '').trim() }
-            : { key: String(b.key || '').trim() };
-          const bad = kind === 'netsuite' ? netsuite.checkCreds(creds) : stripe.checkKey(creds.key);
+            : kind === 'intacct'
+              ? { senderId: String(b.senderId || '').trim(), senderPassword: String(b.senderPassword || ''), companyId: String(b.companyId || '').trim(), userId: String(b.userId || '').trim(), userPassword: String(b.userPassword || ''), entityId: String(b.entityId || '').trim() }
+              : { key: String(b.key || '').trim() };
+          const bad = kind === 'netsuite' ? netsuite.checkCreds(creds) : kind === 'intacct' ? intacct.checkCreds(creds) : stripe.checkKey(creds.key);
           if (bad) return send(res, 400, { error: bad });
           const before = secretOf(kind);
           setSecret(kind, creds);
