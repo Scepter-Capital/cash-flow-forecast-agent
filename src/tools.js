@@ -186,8 +186,14 @@ export const TOOLS = [
         row('Lowest point', `${$(b.low.amount)} (week ${b.low.week + 1})`, `${$(a.low.amount)} (week ${a.low.week + 1})`),
         row('Weeks below minimum cash', b.below.length ? b.below.map((w) => w + 1).join(', ') : 'none', a.below.length ? a.below.map((w) => w + 1).join(', ') : 'none'),
         row(`Cash at week ${after.weeks.length}`, $(b.end), $(a.end)),
+        '', 'Cash at the end of each week that changes:',
+        ...(() => {
+          const ch = after.ending.map((v, w) => [w, before.ending[w], v]).filter(([, x, y]) => Math.abs(x - y) >= 1);
+          return ch.length ? ch.map(([w, x, y]) => `Week ${w + 1}: ${$(x)} -> ${$(y)} (${y >= x ? 'up' : 'down'} ${$(Math.abs(y - x))})${y < after.minBuffer ? ', below your minimum' : ''}`) : ['No week changes.'];
+        })(),
+        ...(after.plan && s.plan?.enabled !== false ? ['', 'The automatic plan re-times overdue invoices and delayable bills around these changes, so weeks other than the changed ones can move too.'] : []),
         '', 'To keep a change, make it in the app (Timing board or Setup).', DISCLAIMER];
-      return { text: lines.join('\n'), json: { before: { low: b.low, below: b.below, end: Math.round(b.end) }, after: { low: a.low, below: a.below, end: Math.round(a.end) } } };
+      return { text: lines.join('\n'), json: { before: { low: b.low, below: b.below, ending: before.ending.map(Math.round) }, after: { low: a.low, below: a.below, ending: after.ending.map(Math.round) } } };
     },
   },
   {

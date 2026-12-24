@@ -45,6 +45,8 @@ test('MCP tools answer from the local forecast', async () => {
     r = await c.tool('what_if', { changes: [{ type: 'move_bill', supplier: bill.vendor, to_week: 13 }, { type: 'add_payment', name: 'New hire', amount: 9000, week: 4 }] });
     assert.match(r.text, /not saved/);
     assert.match(r.text, /Lowest point: .* -> /);
+    assert.match(r.text, /Week 13: .* -> .*\(down \$9,000\)/, 'shows each week that changes');
+    assert.match(r.text, /automatic plan re-times/);
     assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'state.json'))).ap[0].payDate, bill.payDate, 'what_if does not save');
     r = await c.tool('what_if', { changes: [{ type: 'move_bill', supplier: 'Nobody Inc', to_week: 3 }] });
     assert.equal(r.isError, true);
