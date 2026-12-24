@@ -1,0 +1,7 @@
+{
+  "name": "cash-flow-forecast-connect",
+  "private": true,
+  "type": "module",
+  "description": "Scepter's connection service for the open-source cash flow forecast: free registration, the Intuit sign-in exchange and the lead hand-off. Holds no financial data.",
+  "engines": { "node": "22.x" }
+}

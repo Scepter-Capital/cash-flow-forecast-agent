@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cash Flow Forecast</title>
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <a class="logo" href="#dashboard" aria-label="Cash flow forecast home"><img src="/logo.png" alt="Scepter Capital"></a>
+    <div class="co" id="co"></div>
+    <div class="save" id="save" aria-live="polite"></div>
+  </div>
+  <nav class="wrap tabs" id="tabs" aria-label="Sections"></nav>
+</header>
+<main class="wrap" id="main" tabindex="-1"></main>
+<footer class="foot">
+  <div class="wrap foot-row">
+    <p>Free and open source from <a href="https://www.sceptercapital.net/?utm_source=github&amp;utm_medium=cashflow-agent&amp;utm_campaign=app-footer" target="_blank" rel="noopener">Scepter Capital</a>. Planning an acquisition or a sale? <a class="cta" href="https://calendly.com/alex-sceptercapital/30min?utm_source=github&amp;utm_medium=cashflow-agent&amp;utm_campaign=app-footer" target="_blank" rel="noopener">Book a call</a> · Need help? <a href="mailto:info@sceptercapital.net?subject=Cash%20Flow%20Forecast%20support">Contact support</a></p>
+    <p class="fine">Educational tool. Not accounting, lending, investment or tax advice. Forecasts depend on the data and timing you provide. Your data stays on this computer: <span id="datadir"></span></p>
+  </div>
+</footer>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<dialog id="dlg"></dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

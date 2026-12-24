@@ -1,0 +1,4 @@
+Customer ID,Customer name,Invoice no.,Invoice date,Due date,Total due
+C-100,Lumen Health Clinics,INV-9001,2026-12-01,2026-12-31,"14,200.00"
+C-101,Blue Heron Hotels,INV-9002,2026-11-15,2026-12-15,"(1,000.00)"
+C-102,Summit Field Services,INV-9003,2026-12-20,2027-01-19,"7,750.00"

@@ -1,0 +1,6 @@
+Maple Test Inc.
+A/P Aging Detail
+Vendor,Type,Date,Due Date,Document Number,Currency,Foreign Open Balance,Open Balance
+Atlas Recruiting,Bill,15/11/2026,15/12/2026,AR-77,CAD,"3,100.00","3,100.00"
+DataForge Development,Bill,01/12/2026,31/12/2026,DF-301,USD,"9,000.00","12,330.00"
+Total,,,,,,,"15,430.00"

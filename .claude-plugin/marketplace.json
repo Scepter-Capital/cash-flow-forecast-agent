@@ -1,0 +1,22 @@
+{
+  "name": "scepter-capital",
+  "owner": {
+    "name": "Scepter Capital",
+    "url": "https://www.sceptercapital.net"
+  },
+  "plugins": [
+    {
+      "name": "software-exit-agent",
+      "source": {
+        "source": "github",
+        "repo": "Scepter-Capital/software-exit-agent"
+      },
+      "description": "For software founders: what is my company worth, what is this unsolicited offer really worth, what will I take home, and how ready am I to sell. Runs locally; your numbers stay on your machine."
+    },
+    {
+      "name": "cash-flow-forecast",
+      "source": "./",
+      "description": "A rolling 13-week cash flow forecast that builds itself from QuickBooks, NetSuite, Stripe or exported files. Ask \"can I make payroll in week 6?\". Runs on your computer; your financial data stays there."
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+import { esc, money, compact, shortDate, showTip, hideTip } from '../util.js';
+
+const W = 760;
+
+function niceTicks(min, max, n = 5) {
+  const span = max - min || Math.abs(max) || 1;
+  const raw = span / n;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const lo = Math.floor(min / step) * step;
+  const hi = Math.ceil(max / step) * step;
+  const t = [];
+  for (let v = lo; v <= hi + step / 2; v += step) t.push(Math.round(v));
+  return t;
+}
+
+// path for a bar with 4px rounded corners on the data end only
+function bar(x, y0, y1, w, r = 4) {
+  const up = y1 < y0;
+  const h = Math.abs(y1 - y0);
+  const rr = Math.min(r, h, w / 2);
+  if (h < 0.5) return '';
+  if (up) return `M${x},${y0}V${y1 + rr}Q${x},${y1} ${x + rr},${y1}H${x + w - rr}Q${x + w},${y1} ${x + w},${y1 + rr}V${y0}Z`;
+  return `M${x},${y0}V${y1 - rr}Q${x},${y1} ${x + rr},${y1}H${x + w - rr}Q${x + w},${y1} ${x + w},${y1 - rr}V${y0}Z`;
+}
+
+function cashChart(r) {
+  const H = 270; const m = { l: 62, r: 70, t: 18, b: 36 };
+  const vals = r.ending;
+  const lo = Math.min(...vals, r.minBuffer, 0);
+  const hi = Math.max(...vals, r.minBuffer) * 1.08;
+  const ticks = niceTicks(lo, hi);
+  const y = (v) => m.t + (H - m.t - m.b) * (1 - (v - ticks[0]) / (ticks[ticks.length - 1] - ticks[0]));
+  const step = (W - m.l - m.r) / (vals.length - 1);
+  const x = (i) => m.l + i * step;
+  const pts = vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const yb = y(r.minBuffer);
+  const lowI = r.low.week;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cash at the end of each week against your minimum buffer. Lowest point ${esc(money(r.low.amount))} in week ${lowI + 1}.">
+    <g class="grid">${ticks.map((t) => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/>`).join('')}</g>
+    <g class="axis">${ticks.map((t) => `<text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${compact(t)}</text>`).join('')}
+      ${vals.map((_, i) => `<text x="${x(i)}" y="${H - m.b + 18}" text-anchor="middle">${shortDate(r.weeks[i].end)}</text>`).join('')}</g>
+    ${r.minBuffer > 0 ? `<rect x="${m.l}" y="${yb}" width="${W - m.l - m.r}" height="${Math.max(0, y(ticks[0]) - yb)}" fill="#B3261E" opacity="0.05"/>
+    <line x1="${m.l}" x2="${W - m.r}" y1="${yb}" y2="${yb}" stroke="#0B0B0C" stroke-width="1.5" stroke-dasharray="5 4"/>
+` : ''}
+    ${ticks[0] < 0 ? `<line class="zero" x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}"/>` : ''}
+    <polyline points="${pts}" fill="none" stroke="#E9531F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${vals.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${v < r.minBuffer ? '#B3261E' : '#E9531F'}" stroke="#fff" stroke-width="2"/>`).join('')}
+    <text x="${lowI === vals.length - 1 ? x(lowI) + 8 : x(lowI)}" y="${lowI === vals.length - 1 ? y(vals[lowI]) + 4 : y(vals[lowI]) - 12}" text-anchor="${lowI === vals.length - 1 ? 'start' : 'middle'}" font-size="11" font-weight="700" fill="#0B0B0C" font-family="system-ui">Low ${compact(vals[lowI])}</text>
+    ${lowI === vals.length - 1 ? '' : `<text x="${x(vals.length - 1) + 8}" y="${y(vals[vals.length - 1]) + 4}" font-size="11" fill="#0B0B0C" font-family="system-ui">Cash</text>`}
+    <line class="xh" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="#0B0B0C" stroke-width="1" opacity="0"/>
+    ${vals.map((v, i) => `<a href="#week-${i + 1}" aria-label="Week ${i + 1}: cash at end ${esc(money(v))}. Open week detail."><rect class="hit" data-i="${i}" data-x="${x(i)}" x="${x(i) - step / 2}" y="${m.t}" width="${step}" height="${H - m.t - m.b}" fill="transparent"/></a>`).join('')}
+  </svg>`;
+}
+
+function flowChart(r) {
+  const H = 250; const m = { l: 62, r: 16, t: 14, b: 36 };
+  const ins = r.totals.in; const outs = r.totals.out;
+  const hi = Math.max(...ins, 1); const lo = Math.min(...outs, -1);
+  const ticks = niceTicks(lo, hi);
+  const y = (v) => m.t + (H - m.t - m.b) * (1 - (v - ticks[0]) / (ticks[ticks.length - 1] - ticks[0]));
+  const n = ins.length;
+  const step = (W - m.l - m.r) / n;
+  const bw = Math.min(26, step * 0.45);
+  const y0 = y(0);
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Money in and money out each week.">
+    <g class="grid">${ticks.map((t) => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/>`).join('')}</g>
+    <g class="axis">${ticks.map((t) => `<text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${compact(t)}</text>`).join('')}
+      ${ins.map((_, i) => `<text x="${m.l + step * i + step / 2}" y="${H - m.b + 18}" text-anchor="middle">${shortDate(r.weeks[i].end)}</text>`).join('')}</g>
+    ${ins.map((v, i) => {
+      const cx = m.l + step * i + step / 2;
+      return `<path d="${bar(cx - bw / 2, y0 - 1, y(v), bw)}" fill="#2F6F9F"/><path d="${bar(cx - bw / 2, y0 + 1, y(outs[i]), bw)}" fill="#E9531F"/>`;
+    }).join('')}
+    <line class="zero" x1="${m.l}" x2="${W - m.r}" y1="${y0}" y2="${y0}"/>
+    ${ins.map((v, i) => `<a href="#week-${i + 1}/in" aria-label="Week ${i + 1}: money in ${esc(money(v))}. Open week detail."><rect class="hit" data-i="${i}" data-side="in" x="${m.l + step * i}" y="${m.t}" width="${step}" height="${y0 - m.t}" fill="transparent"/></a><a href="#week-${i + 1}/out" aria-label="Week ${i + 1}: money out ${esc(money(outs[i]))}. Open week detail."><rect class="hit" data-i="${i}" data-side="out" x="${m.l + step * i}" y="${y0}" width="${step}" height="${H - m.b - y0}" fill="transparent"/></a>`).join('')}
+  </svg>`;
+}
+
+export function render(app) {
+  const r = app.result;
+  const sym = { ccy: r.base, symbol: true };
+  // runway: average weekly operating burn
+  const opNet = r.weeks.map((_, w) => r.totals.in[w] - r.rows.draw[w] + r.totals.out[w]);
+  const avg = opNet.reduce((a, b) => a + b, 0) / opNet.length;
+  const runway = avg < 0 ? Math.floor(r.ending[r.ending.length - 1] / -avg) : null;
+  // largest payments
+  const map = new Map();
+  for (const e of r.events) {
+    if (e.amountBase >= 0 || e.category === 'transfers') continue;
+    const k = `${e.category}|${e.label}`;
+    map.set(k, (map.get(k) || 0) + e.amountBase);
+  }
+  const top = [...map.entries()].sort((a, b) => a[1] - b[1]).slice(0, 7);
+  const needs = r.ar.filter((i) => i.status === 'needsDate');
+  const needsT = needs.reduce((s, i) => s + Number(i.amount) * (i.currency === r.base ? 1 : app.state.fxRates?.[i.currency] || 0), 0);
+
+  const p = r.plan;
+  let banner = '';
+  if (p && p.shortfall.length) {
+    const alertsOn = app.state.alerts?.enabled && (app.state.alerts.recipients || []).length;
+    banner = `<div class="alert-bar" role="alert">
+      <div><b>You will likely need to draw on your credit line.</b> Even after delaying bills, cash falls ${money(p.maxShortfall, sym)} below your buffer by week ${p.shortfall[p.shortfall.length - 1].week + 1}.
+      ${p.unusedCredit > 0 ? (p.creditCovers ? `Drawing <b>${money(p.suggestedDraw, sym)}</b> by <b>${shortDate(p.drawBy)}</b> keeps you above it (${money(p.unusedCredit, sym)} unused).` : `Your unused credit (${money(p.unusedCredit, sym)}) is not enough. Talk to your bank.`) : 'There is no unused credit line. Talk to your bank.'}</div>
+      <div class="alert-actions"><a class="btn small" href="#week-${p.firstShortWeek + 1}">See week ${p.firstShortWeek + 1}</a>${alertsOn ? `<span class="muted">Email alert goes to ${app.state.alerts.recipients.length} ${app.state.alerts.recipients.length > 1 ? 'people' : 'person'}</span>` : '<a class="btn small ghost" href="#setup" data-jump-to="alerts">Set up email alerts</a>'}</div>
+    </div>`;
+  }
+  const planPanel = p ? `<div class="panel" style="margin-top:16px">
+      <h3>Automatic plan</h3>
+      <p class="sub">${p.placed.length ? `Placed ${p.placed.length} overdue invoice${p.placed.length > 1 ? 's' : ''} across the 13 weeks.` : 'No overdue invoices to place.'}
+      ${p.delayed.length ? `Delayed ${p.delayed.length} bill${p.delayed.length > 1 ? 's' : ''} to protect your buffer:` : 'No bills needed to be delayed.'}</p>
+      ${p.delayed.length ? `<ul class="toplist">${p.delayed.slice(0, 5).map((b) => `<li><span>${esc(b.vendor)}</span><span class="num">${b.daysLate} days late</span></li>`).join('')}</ul>` : ''}
+      <p class="sub" style="margin-top:8px"><a href="#timing">Review or change on the Timing board</a></p>
+    </div>` : '';
+
+  return `<div class="section-head"><div><h2>Dashboard</h2><p>Click any week on a chart to see every payment in it.</p></div></div>
+  ${banner}
+  <div class="dash">
+    <div>
+      <div class="panel chart" id="cash-chart">
+        <h3>Cash at the end of each week</h3>
+        <p class="sub em">All accounts combined, in ${esc(r.base)}.</p>
+        <div class="legend"><span><i style="background:#E9531F"></i>Cash at end of week</span><span><i class="dashline"></i>Minimum buffer, ${money(r.minBuffer, sym)}</span></div>
+        ${cashChart(r)}
+      </div>
+      <div class="panel chart" id="flow-chart" style="margin-top:16px">
+        <h3>Money in and money out</h3>
+        <div class="legend"><span><i style="background:#2F6F9F"></i>Money in</span><span><i style="background:#E9531F"></i>Money out</span></div>
+        ${flowChart(r)}
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <h3>Runway</h3>
+        <p class="sub">${runway === null ? 'Money in is higher than money out over the next 13 weeks on average.' : `At the average weekly burn of ${money(-avg, sym)}, cash at week ${r.weeks.length} would last about <b>${runway} more weeks</b>.`}</p>
+        <p class="sub">Leaves out loan drawdowns. Unused credit: ${money(r.undrawn[r.undrawn.length - 1], sym)}. <a href="#accounts">Accounts and credit</a></p>
+      </div>
+      ${planPanel}
+      ${needs.length ? `<div class="panel" style="margin-top:16px"><h3>Overdue invoices to place</h3><p class="sub">${needs.length} invoices worth ${money(needsT, sym)} are not in your cash yet. <a href="#timing">Give them a date</a>.</p></div>` : ''}
+      <div class="panel" style="margin-top:16px">
+        <h3>Largest payments, next 13 weeks</h3>
+        <ul class="toplist">${top.map(([k, v]) => `<li><span>${esc(k.split('|').slice(1).join('|'))}</span><span class="num">${money(v, sym)}</span></li>`).join('')}</ul>
+      </div>
+    </div>
+  </div>`;
+}
+
+export function bind(app, root) {
+  const r = app.result;
+  root.querySelectorAll('[data-jump-to]').forEach((a) => a.addEventListener('click', () => { app.ui.setupJump = a.dataset.jumpTo; }));
+  const sym = { ccy: r.base, symbol: true };
+  const cash = root.querySelector('#cash-chart svg');
+  const xh = cash.querySelector('.xh');
+  cash.querySelectorAll('.hit').forEach((h) => {
+    h.addEventListener('mousemove', (e) => {
+      const i = Number(h.dataset.i);
+      xh.setAttribute('x1', h.dataset.x); xh.setAttribute('x2', h.dataset.x); xh.setAttribute('opacity', '0.35');
+      const d = r.ending[i] - r.minBuffer;
+      showTip(`<b>Week ${i + 1}, ends ${shortDate(r.weeks[i].end)}</b><div class="row"><span>Cash at end</span><span>${money(r.ending[i], sym)}</span></div><div class="row"><span>${d < 0 ? 'Below' : 'Above'} buffer by</span><span>${money(Math.abs(d), sym)}</span></div><div class="row muted"><span>Click to see the week</span></div>`, e.clientX, e.clientY);
+    });
+    h.addEventListener('mouseleave', () => { hideTip(); xh.setAttribute('opacity', '0'); });
+  });
+  root.querySelectorAll('#flow-chart .hit').forEach((h) => {
+    h.addEventListener('mousemove', (e) => {
+      const i = Number(h.dataset.i);
+      showTip(`<b>Week ${i + 1}, ends ${shortDate(r.weeks[i].end)}</b><div class="row"><span>Money in</span><span>${money(r.totals.in[i], sym)}</span></div><div class="row"><span>Money out</span><span>${money(r.totals.out[i], sym)}</span></div>${Math.abs(r.rows.fx[i]) >= 0.5 ? `<div class="row"><span>Currency gain / (loss)</span><span>${money(r.rows.fx[i], sym)}</span></div>` : ''}<div class="row"><span><b>Net change</b></span><span><b>${money(r.net[i], sym)}</b></span></div><div class="row muted"><span>Click to see the week</span></div>`, e.clientX, e.clientY);
+    });
+    h.addEventListener('mouseleave', hideTip);
+  });
+}
