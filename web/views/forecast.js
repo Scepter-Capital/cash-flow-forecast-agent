@@ -1,5 +1,5 @@
 import { ROWS, rowDetail } from '/engine/forecast.js';
-import { esc, cell, shortDate } from '../util.js';
+import { esc, cell, shortDate, weekBlocks, numColPx } from '../util.js';
 import { render as rerender } from '../app.js';
 
 const sum = (a) => a.reduce((x, y) => x + y, 0);
@@ -9,9 +9,11 @@ export function render(app) {
   const r = app.result;
   const u = app.ui.units;
   const W = r.weeks.length;
+  let WS = r.weeks.map((_, i) => i); // weeks shown in the block being drawn
+  let withTotal = true;
   const cols = (vals, { total = true, cls = () => '' } = {}) =>
-    vals.map((v, w) => `<td class="num ${cls(v, w)}">${cell(v, u)}</td>`).join('') + `<td class="num total">${total ? cell(sum(vals), u) : ''}</td>`;
-  const blank = `<td colspan="${W + 1}"></td>`;
+    WS.map((w) => `<td class="num ${cls(vals[w], w)}">${cell(vals[w], u)}</td>`).join('') + (withTotal ? `<td class="num total">${total ? cell(sum(vals), u) : ''}</td>` : '');
+  const blank = () => `<td colspan="${WS.length + (withTotal ? 1 : 0)}"></td>`;
 
   const line = (row) => {
     const vals = r.rows[row.key];
@@ -23,19 +25,36 @@ export function render(app) {
     return h;
   };
 
-  let body = `<tr><th class="lbl" scope="row">Cash at start of week</th>${cols(r.opening, { total: false })}</tr>`;
-  body += `<tr class="sec"><td class="lbl">Money in</td>${blank}</tr>`;
-  body += ROWS.filter((x) => x.section === 'in').map(line).join('');
-  body += `<tr class="tot"><th class="lbl" scope="row">Total money in</th>${cols(r.totals.in)}</tr>`;
-  body += `<tr class="sec"><td class="lbl">Money out</td>${blank}</tr>`;
-  body += ROWS.filter((x) => x.section === 'out').map(line).join('');
-  body += `<tr class="tot"><th class="lbl" scope="row">Total money out</th>${cols(r.totals.out)}</tr>`;
-  // currency moves only show when they change total cash
-  if (nonzero(r.rows.fx)) body += `<tr><th class="lbl" scope="row"><span class="exp"></span><span class="help" title="Change in the value of foreign-currency balances. Details on the Accounts and credit tab.">Currency gain / (loss)</span></th>${cols(r.rows.fx)}</tr>`;
-  body += `<tr class="tot"><th class="lbl" scope="row">Net change in cash</th>${cols(r.net)}</tr>`;
-  body += `<tr class="key"><th class="lbl" scope="row">Cash at end of week</th>${cols(r.ending, { total: false, cls: (v) => (v < r.minBuffer ? 'below' : '') })}</tr>`;
+  const bodyRows = () => {
+    let body = `<tr><th class="lbl" scope="row">Cash at start of week</th>${cols(r.opening, { total: false })}</tr>`;
+    body += `<tr class="sec"><td class="lbl">Money in</td>${blank()}</tr>`;
+    body += ROWS.filter((x) => x.section === 'in').map(line).join('');
+    body += `<tr class="tot"><th class="lbl" scope="row">Total money in</th>${cols(r.totals.in)}</tr>`;
+    body += `<tr class="sec"><td class="lbl">Money out</td>${blank()}</tr>`;
+    body += ROWS.filter((x) => x.section === 'out').map(line).join('');
+    body += `<tr class="tot"><th class="lbl" scope="row">Total money out</th>${cols(r.totals.out)}</tr>`;
+    // currency moves only show when they change total cash
+    if (nonzero(r.rows.fx)) body += `<tr><th class="lbl" scope="row"><span class="exp"></span><span class="help" title="Change in the value of foreign-currency balances. Details on the Accounts and credit tab.">Currency gain / (loss)</span></th>${cols(r.rows.fx)}</tr>`;
+    body += `<tr class="tot"><th class="lbl" scope="row">Net change in cash</th>${cols(r.net)}</tr>`;
+    body += `<tr class="key"><th class="lbl" scope="row">Cash at end of week</th>${cols(r.ending, { total: false, cls: (v) => (v < r.minBuffer ? 'below' : '') })}</tr>`;
+    return body;
+  };
 
-  const head = r.weeks.map((w) => `<th scope="col"><a class="wk" href="#week-${w.index + 1}" title="See everything in week ${w.index + 1}">Week ${w.index + 1}</a><small>ends ${shortDate(w.end)}</small></th>`).join('');
+  // how wide a week column must be: the longest figure, including the 13-week totals
+  const all = [r.opening, r.ending, r.net, r.totals.in, r.totals.out, ...ROWS.map((x) => r.rows[x.key])];
+  const weekFigs = all.flatMap((v) => v.map((x) => cell(x, u)));
+  const totFigs = all.map((v) => cell(sum(v), u)).concat(['13 weeks']);
+  const blocks = weekBlocks(W, { colPx: numColPx(weekFigs), fixedPx: 236, extraPx: numColPx(totFigs) });
+  const tables = blocks.map((ws, bi) => {
+    WS = ws; withTotal = bi === blocks.length - 1;
+    const head = ws.map((i) => `<th scope="col"><a class="wk" href="#week-${i + 1}" title="See everything in week ${i + 1}">Week ${i + 1}</a><small>ends ${shortDate(r.weeks[i].end)}</small></th>`).join('');
+    return `<div class="wk-block">${blocks.length > 1 ? `<p class="wk-block-h">Weeks ${ws[0] + 1} to ${ws[ws.length - 1] + 1}</p>` : ''}
+      <div class="gridwrap"><table class="grid">
+        <thead><tr><th class="lbl" scope="col"></th>${head}${withTotal ? '<th scope="col" class="total">13 weeks</th>' : ''}</tr></thead>
+        <tbody>${bodyRows()}</tbody>
+      </table></div></div>`;
+  }).join('');
+
   return `<div class="section-head">
       <div><h2>13-week cash flow</h2><p>In ${esc(r.base)}${u === 'k' ? ' thousands' : ''}. Click ▸ to see what makes up a line, or a week to see every item in it. Red shading means cash is below your buffer. Loans, transfers and account balances are on <a href="#accounts">Accounts and credit</a>.</p></div>
       <div class="toolbar">
@@ -46,12 +65,7 @@ export function render(app) {
         </div>
       </div>
     </div>
-    <div class="gridwrap" style="max-height:none" data-keep-scroll="grid">
-      <table class="grid">
-        <thead><tr><th class="lbl" scope="col"></th>${head}<th scope="col" class="total">13 weeks</th></tr></thead>
-        <tbody>${body}</tbody>
-      </table>
-    </div>`;
+    ${tables}`;
 }
 
 export function bind(app, root) {

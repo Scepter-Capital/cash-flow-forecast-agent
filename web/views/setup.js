@@ -181,9 +181,12 @@ function table(sec, s) {
   const S = SECTIONS[sec];
   const rows = S.list(s).filter(S.filter || (() => true));
   if (!rows.length && !S.add) return '<p class="muted">None yet.</p>';
-  return `<div class="edwrap"><table class="ed"><thead><tr>${S.cols.map((c) => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead>
-    <tbody>${rows.map((r) => `<tr class="${S.pending?.(r) ? 'pending' : ''}">${S.cols.map((c) => `<td class="${c.type === 'checkbox' ? 'chk' : ''}">${input(sec, r, c, s)}</td>`).join('')}
-      <td>${S.add ? `<button class="rm" data-rm="${sec}" data-id="${esc(r.id)}" aria-label="Remove ${esc(r.name || 'row')}" title="Remove">×</button>` : ''}</td></tr>`).join('')}
+  // tables that would not fit across turn each row into a card (see .ed-s/m/l/xl in style.css)
+  const n = S.cols.length + 1;
+  const size = n <= 4 ? 's' : n <= 6 ? 'm' : n <= 8 ? 'l' : 'xl';
+  return `<div class="edwrap"><table class="ed ed-${size}"><thead><tr>${S.cols.map((c) => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr></thead>
+    <tbody>${rows.map((r) => `<tr class="${S.pending?.(r) ? 'pending' : ''}">${S.cols.map((c) => `<td class="${c.type === 'checkbox' ? 'chk' : ''}" data-label="${esc(c.label)}">${input(sec, r, c, s)}</td>`).join('')}
+      <td class="rmc">${S.add ? `<button class="rm" data-rm="${sec}" data-id="${esc(r.id)}" aria-label="Remove ${esc(r.name || 'row')}" title="Remove">×</button>` : ''}</td></tr>`).join('')}
     ${rows.length ? '' : `<tr><td colspan="${S.cols.length + 1}" class="muted">None yet.</td></tr>`}</tbody></table></div>
     ${S.add ? `<button class="btn small ghost add" data-add="${sec}">+ Add</button>` : ''}`;
 }

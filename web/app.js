@@ -258,6 +258,9 @@ export function render() {
     if (el) { el.scrollLeft = x; el.scrollTop = y; }
   }
   restoreFocus(f);
+  // safety net: if a week table is still wider than its box, redraw with wider columns
+  const tight = [...main.querySelectorAll('.gridwrap')].some((g) => g.scrollWidth > g.clientWidth + 1);
+  if (tight && (window.__fitBoost || 0) < 6) { window.__fitBoost = (window.__fitBoost || 0) + 1; render(); }
 }
 
 // Coming back from the Intuit sign-in page.
@@ -291,7 +294,21 @@ async function connectReturn() {
   return false;
 }
 
+// pages that split the 13 weeks to fit the window redraw when its width changes
+let lastW = 0; let rz;
+window.addEventListener('resize', () => {
+  clearTimeout(rz);
+  rz = setTimeout(() => {
+    const w = document.getElementById('main')?.clientWidth || 0;
+    if (Math.abs(w - lastW) < 8) return;
+    lastW = w;
+    window.__fitBoost = 0;
+    if (app.state && ['forecast', 'accounts', 'timing'].includes(app.tab)) render();
+  }, 150);
+});
+
 window.addEventListener('hashchange', async () => {
+  window.__fitBoost = 0;
   app.tab = route();
   if (await connectReturn()) return;
   render();

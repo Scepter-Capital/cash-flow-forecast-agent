@@ -39,3 +39,28 @@ export function showTip(html, x, y) {
   t.style.top = `${top}px`;
 }
 export function hideTip() { tipEl().hidden = true; }
+
+// Split the 13 weeks into blocks narrow enough to show without sideways scrolling.
+// colPx: width one week column needs; fixedPx: label column and padding; extraCols: columns added to the last block (a total).
+export function weekBlocks(n, { colPx = 80, fixedPx = 240, extraCols = 0, extraPx = 0, minPer = 3 } = {}) {
+  const main = document.getElementById('main');
+  const cs = main ? getComputedStyle(main) : null;
+  const avail = main ? main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4 : 1200;
+  colPx += (window.__fitBoost || 0) * 10; // raised by render() if a table still did not fit
+  const per = Math.max(minPer, Math.floor((avail - fixedPx) / colPx));
+  if (extraPx && n * colPx + fixedPx + extraPx <= avail) return [Array.from({ length: n }, (_, i) => i)];
+  if (extraPx) extraCols = Math.ceil(extraPx / colPx);
+  let k = Math.ceil((n + extraCols) / per);
+  let size = Math.ceil(n / k);
+  while (k < n && (size > per || n - size * (k - 1) + extraCols > per)) { k += 1; size = Math.ceil(n / k); }
+  const out = [];
+  for (let s = 0; s < n; s += size) out.push(Array.from({ length: Math.min(size, n - s) }, (_, i) => s + i));
+  return out;
+}
+
+// Width a column of formatted numbers needs at the grid's 13px tabular figures:
+// digits are about 7.3px, commas, points and brackets about 3.8px, plus cell padding.
+export function numColPx(strings, { min = 72, pad = 16 } = {}) {
+  const w = (t) => { t = String(t); const d = (t.match(/[0-9]/g) || []).length; return d * 7.3 + (t.length - d) * 3.8; };
+  return Math.max(min, Math.ceil(strings.reduce((m, t) => Math.max(m, w(t)), 0) + pad));
+}

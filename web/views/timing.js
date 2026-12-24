@@ -1,5 +1,5 @@
 import { weekOf, addDays, diffDays } from '/engine/dates.js';
-import { esc, money, shortDate, longDate, ccyAmount } from '../util.js';
+import { esc, money, shortDate, longDate, ccyAmount, weekBlocks } from '../util.js';
 import { update, render as rerender } from '../app.js';
 import { DELAY_ORDERS } from '/engine/plan.js';
 import { ONE_TIME_TYPES } from '/engine/forecast.js';
@@ -71,7 +71,7 @@ export function render(app) {
   const ap = group(r.ap);
   const ot = group(r.oneTime.filter((o) => Number(o.amount) < 0).map((o) => ({ ...o, amount: Math.abs(Number(o.amount)), date: o.firstDate })));
 
-  const head = keys.map((k) => {
+  const head = (ks) => ks.map((k) => {
     if (k === 'needs') {
       const t = needs.reduce((s, i) => s + toBase(app, i.amount, i.currency), 0);
       return `<div class="bh needs"><b>Needs a date</b><span class="muted">Overdue invoices</span><div class="cash">${money(t)} not counted</div></div>`;
@@ -82,7 +82,7 @@ export function render(app) {
     return `<div class="bh"><b>Week ${w + 1}</b><span class="muted">ends ${shortDate(r.weeks[w].end)}</span><div class="cash ${below ? 'below' : ''}">End cash ${money(r.ending[w])}${below ? ' ▼' : ''}</div></div>`;
   }).join('');
 
-  const lane = (kind, g) => keys.map((k) => {
+  const lane = (kind, g, ks) => ks.map((k) => {
     const items = g[k];
     const t = items.reduce((s, i) => s + toBase(app, i.amount, i.currency), 0);
     const dis = kind !== 'ar' && k === 'needs';
@@ -106,6 +106,12 @@ export function render(app) {
       <div class="choice-btns">${Object.entries(DELAY_ORDERS).map(([k, l]) => `<button class="btn small ghost" data-order="${k}">${esc(l)}</button>`).join('')}</div>
     </div>` : '';
 
+  // as many week columns side by side as fit; the rest wrap into the next band
+  const per = weekBlocks(cols, { colPx: 168, fixedPx: 0, minPer: 2 });
+  const bands = per.map((idx) => idx.map((i) => keys[i]));
+  const label = (k) => (k === 'needs' ? 'Needs a date' : k === 'later' ? `After week ${r.weeks.length}` : `Week ${Number(k) + 1}`);
+  const bandName = (ks) => (ks.length === 1 ? label(ks[0]) : `${label(ks[0])} to ${label(ks[ks.length - 1]).replace(/^./, (c) => c.toLowerCase())}`);
+
   return `<div class="section-head"><div><h2>Timing board</h2>
       <p>The plan sets every date for you. If you disagree with one, drag the card to another week or click it to pick a date.</p></div>
       <div class="toolbar"><label class="switch"><input type="checkbox" data-act="plan" ${p ? 'checked' : ''}> Automatic plan</label>
@@ -118,17 +124,18 @@ export function render(app) {
       ${moved ? '<button class="btn small ghost" data-act="reset-all">Clear my changes</button>' : ''}
       <button class="btn small orange" data-act="add-ot" style="margin-left:auto">+ Add a one-time payment</button>
     </div>
-    <div class="board" data-keep-scroll="board">
-      <div class="board-grid" style="grid-template-columns: repeat(${cols}, 176px)">
-        ${head}
+    ${bands.map((ks, bi) => `<div class="board">
+      ${bands.length > 1 ? `<p class="wk-block-h">${esc(bandName(ks))}</p>` : ''}
+      <div class="board-grid" style="grid-template-columns: repeat(${ks.length}, minmax(0, 1fr))">
+        ${head(ks)}
         <div class="lane-title">Money coming in <span>Open customer invoices from your AR aging</span></div>
-        ${lane('ar', ar)}
+        ${lane('ar', ar, ks)}
         <div class="lane-title">Money going out <span>Open supplier bills from your AP aging</span></div>
-        ${lane('ap', ap)}
-        <div class="lane-title">One-time and unplanned payments <span>Restructuring, severance, fees and anything else not in your aging report. The plan never moves these.</span><button class="btn small orange" data-act="add-ot">+ Add a payment</button></div>
-        ${lane('ot', ot)}
+        ${lane('ap', ap, ks)}
+        <div class="lane-title">One-time and unplanned payments ${bi === 0 ? '<span>Restructuring, severance, fees and anything else not in your aging report. The plan never moves these.</span><button class="btn small orange" data-act="add-ot">+ Add a payment</button>' : ''}</div>
+        ${lane('ot', ot, ks)}
       </div>
-    </div>`;
+    </div>`).join('')}`;
 }
 
 function setDate(app, kind, id, date) {
