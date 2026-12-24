@@ -1,6 +1,6 @@
 ---
 name: cash-flow-forecast
-description: Builds and explains a founder's rolling 13-week cash flow forecast from their own books. Use when someone says "build my cash flow forecast", "13-week cash flow", "will we run out of cash?", "can I make payroll in week 6?", "what if this customer pays late?", "can I push this bill?", "how much runway do we have?", "what's going out next week?", "connect QuickBooks / NetSuite / Stripe for a forecast", or asks for the forecast in Excel. Shows cash by week, the lowest point, and what to do about weeks that run short.
+description: Builds and explains a founder's rolling 13-week cash flow forecast from their own books. Use when someone says "build my cash flow forecast", "13-week cash flow", "will we run out of cash?", "can I make payroll in week 6?", "what if this customer pays late?", "can I push this bill?", "how much runway do we have?", "what's going out next week?", "connect QuickBooks / Xero / NetSuite / Stripe for a forecast", or asks for the forecast in Excel. Shows cash by week, the lowest point, and what to do about weeks that run short.
 ---
 
 # 13-week cash flow forecast
@@ -14,7 +14,7 @@ Usually a founder or operator, not a finance person. Use plain words: "money in"
 ## Steps
 
 1. **Check for a forecast.** Call `forecast_summary`. If there is none, call `start_app` and tell them their three choices in the app:
-   - Connect QuickBooks Online or NetSuite (beta) and register once (free). Stripe can be added on top.
+   - Connect QuickBooks Online, Xero, NetSuite (beta) or Sage Intacct (beta) and register once (free). Stripe can be added on top.
    - Upload files exported from any accounting system: AR aging, AP aging and bank transactions.
    - Open the sample company to look around first.
    Their financial data stays on their computer.

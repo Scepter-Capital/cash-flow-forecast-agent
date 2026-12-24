@@ -2,7 +2,7 @@ import { PROCESSORS, isRevolving, ONE_TIME_TYPES } from '/engine/forecast.js';
 import { DELAY_ORDERS } from '/engine/plan.js';
 import { addDays } from '/engine/dates.js';
 import { esc, CURRENCIES, DAYS, uid, longDate } from '../util.js';
-import { update, wipe, app as appRef, qboStartUrl, syncQuickBooks, disconnectQuickBooks, connectSystem, syncSystem, disconnectSystem } from '../app.js';
+import { update, wipe, app as appRef, qboStartUrl, xeroStartUrl, syncQuickBooks, disconnectQuickBooks, connectSystem, syncSystem, disconnectSystem } from '../app.js';
 
 const CATEGORIES = [['payroll', 'Payroll'], ['rent', 'Rent'], ['software', 'Software'], ['insurance', 'Insurance and benefits'], ['utilities', 'Phone, internet, utilities'], ['contractors', 'Contractors'], ['other', 'Other']];
 const CADENCE = [['weekly', 'Every week'], ['biweekly', 'Every 2 weeks'], ['semimonthly', '15th and month end'], ['monthly', 'Every month'], ['quarterly', 'Every 3 months'], ['annual', 'Every year']];
@@ -301,14 +301,21 @@ export function render(app) {
           const q = app.connect?.quickbooks;
           if (q?.connected) return `<p><b>Connected to QuickBooks${q.company ? `: ${esc(q.company)}` : ''}</b>${q.env === 'sandbox' ? ' (test company)' : ''}.${q.lastSync ? ` Last refreshed ${esc(new Date(q.lastSync).toLocaleString())}.` : ''} Read-only: nothing is ever changed in QuickBooks.</p>
             <button class="btn small" data-act="qbo-sync-setup">Refresh from QuickBooks</button> <button class="btn small ghost" data-act="qbo-off">Disconnect QuickBooks</button>`;
-          if (q?.available && !app.connect?.netsuite?.connected && !app.connect?.intacct?.connected) return `<a class="btn small" href="${qboStartUrl()}">Connect QuickBooks</a>`;
+          if (q?.available && !app.connect?.netsuite?.connected && !app.connect?.intacct?.connected && !app.connect?.xero?.connected) return `<a class="btn small" href="${qboStartUrl()}">Connect QuickBooks</a>`;
+          return '';
+        })()}
+        ${(() => {
+          const x = app.connect?.xero;
+          if (x?.connected) return `<p><b>Connected to Xero${x.company ? `: ${esc(x.company)}` : ''}</b>.${x.lastSync ? ` Last refreshed ${esc(new Date(x.lastSync).toLocaleString())}.` : ''} Read-only: nothing is ever changed in Xero.</p>
+            <button class="btn small" data-sys-sync="xero">Refresh from Xero</button> <button class="btn small ghost" data-sys-off="xero">Disconnect Xero</button>`;
+          if (x?.available && !['quickbooks', 'netsuite', 'intacct'].some((k) => app.connect?.[k]?.connected)) return `<a class="btn small" href="${xeroStartUrl()}">Connect Xero</a>`;
           return '';
         })()}
         ${[['netsuite', 'NetSuite', 'NetSuite (beta)'], ['intacct', 'Sage Intacct', 'Sage Intacct (beta)'], ['stripe', 'Stripe', 'Stripe']].map(([k, n, label]) => {
           const c = app.connect?.[k];
           if (c?.connected) return `<p><b>Connected to ${label}${c.company ? `: ${esc(c.company)}` : ''}</b>.${c.lastSync ? ` Last refreshed ${esc(new Date(c.lastSync).toLocaleString())}.` : ''} Read-only: nothing is ever changed in ${n}.</p>
             <button class="btn small" data-sys-sync="${k}">Refresh from ${n}</button> <button class="btn small ghost" data-sys-off="${k}">Disconnect ${n}</button>`;
-          const acct = ['quickbooks', 'netsuite', 'intacct'].filter((x) => x !== k && app.connect?.[x]?.connected);
+          const acct = ['quickbooks', 'xero', 'netsuite', 'intacct'].filter((x) => x !== k && app.connect?.[x]?.connected);
           if (k !== 'stripe' && acct.length) return '';
           return `<button class="btn small" data-sys-on="${k}">Connect ${label}</button>`;
         }).join(' ')}
@@ -481,7 +488,7 @@ export function bind(app, root) {
   root.querySelectorAll('[data-sys-on]').forEach((b) => b.addEventListener('click', () => connectSystem(b.dataset.sysOn)));
   root.querySelectorAll('[data-sys-sync]').forEach((b) => b.addEventListener('click', () => syncSystem(b.dataset.sysSync)));
   root.querySelectorAll('[data-sys-off]').forEach((b) => b.addEventListener('click', () => {
-    const n = { netsuite: 'NetSuite', intacct: 'Sage Intacct', stripe: 'Stripe' }[b.dataset.sysOff];
+    const n = { xero: 'Xero', netsuite: 'NetSuite', intacct: 'Sage Intacct', stripe: 'Stripe' }[b.dataset.sysOff];
     if (confirm(`Disconnect ${n}? Your forecast stays, but it will no longer refresh from ${n}. The saved credentials are deleted from this computer.`)) disconnectSystem(b.dataset.sysOff);
   }));
   root.querySelector('[data-act="wipe"]').addEventListener('click', () => {

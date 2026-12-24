@@ -71,7 +71,7 @@ test('QuickBooks token exchange needs a registration', async () => {
 
 test('config publishes only public settings', async () => {
   const r = await fetch(`${base}/api/config`).then((x) => x.json());
-  assert.deepEqual(r, { quickbooks: { clientId: 'cid', env: 'sandbox', redirectUri: 'https://connect.example.com/api/qbo/callback', authorizeUrl: 'https://appcenter.intuit.com/connect/oauth2' } });
+  assert.deepEqual(r, { quickbooks: { clientId: 'cid', env: 'sandbox', redirectUri: 'https://connect.example.com/api/qbo/callback', authorizeUrl: 'https://appcenter.intuit.com/connect/oauth2' }, xero: null });
   assert.ok(!JSON.stringify(r).includes('csecret'));
 });
 

@@ -147,6 +147,31 @@ export async function intuitRevoke(token) {
   }).catch(() => {});
 }
 
+// ---- Xero ----
+export const xero = () => ({
+  clientId: env('XERO_CLIENT_ID'), clientSecret: env('XERO_CLIENT_SECRET'),
+  redirectUri: `${env('PUBLIC_URL').replace(/\/$/, '')}/api/xero/callback`,
+});
+const XERO_TOKEN = () => process.env.XERO_IDENTITY_URL || 'https://identity.xero.com';
+export async function xeroToken(body) {
+  const c = xero();
+  const r = await fetch(`${XERO_TOKEN()}/connect/token`, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${Buffer.from(`${c.clientId}:${c.clientSecret}`).toString('base64')}`, Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(body), signal: AbortSignal.timeout(15000),
+  });
+  const j = await r.json().catch(() => ({}));
+  return { status: r.status, body: j };
+}
+export async function xeroRevoke(token) {
+  const c = xero();
+  await fetch(`${XERO_TOKEN()}/connect/revocation`, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${Buffer.from(`${c.clientId}:${c.clientSecret}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token }), signal: AbortSignal.timeout(10000),
+  }).catch(() => {});
+}
+
 // ---- HTTP ----
 export async function body(req) {
   if (req.body && typeof req.body === 'object') return req.body;

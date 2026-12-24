@@ -15,6 +15,7 @@ import * as qbo from './connectors/quickbooks.js';
 import * as netsuite from './connectors/netsuite.js';
 import * as stripe from './connectors/stripe.js';
 import * as intacct from './connectors/intacct.js';
+import * as xero from './connectors/xero.js';
 import { applyImports, blankState } from './engine/imports.js';
 import { buildWorkbook } from './export.js';
 
@@ -97,6 +98,12 @@ let qboError = null;
 // connections. Kept with the other secrets on this computer.
 const registration = () => loadSecrets().registration || null;
 qbo.useLicense(() => registration()?.license || null);
+xero.useLicense(() => registration()?.license || null);
+const xeroStore = {
+  get: () => loadSecrets().xero || null,
+  set: (t) => { const sec = loadSecrets(); if (t) sec.xero = t; else delete sec.xero; writeJson(secretsFile(), sec); },
+};
+let xeroError = null;
 let challenge = null;
 async function broker(pathname, payload) {
   let r;
@@ -122,6 +129,10 @@ export async function syncNetSuite(today = todayLocal()) {
   const c = secretOf('netsuite');
   if (!c) throw new Error('NetSuite is not connected.');
   return applyPull('netsuite', 'NetSuite', await netsuite.pull(c, today), today);
+}
+export async function syncXero(today = todayLocal()) {
+  const data = await xero.pull(xeroStore, today);
+  return applyPull('xero', 'Xero', data, today);
 }
 export async function syncIntacct(today = todayLocal()) {
   const c = secretOf('intacct');
@@ -184,6 +195,9 @@ export async function runCheck(appUrl = 'http://127.0.0.1:4813/') {
   }
   if (secretOf('netsuite') && loadState()?.source === 'netsuite') {
     try { await syncNetSuite(); } catch { /* check with the last data */ }
+  }
+  if (xeroStore.get() && loadState()?.source === 'xero') {
+    try { await syncXero(); } catch { /* check with the last data */ }
   }
   if (secretOf('intacct') && loadState()?.source === 'intacct') {
     try { await syncIntacct(); } catch { /* check with the last data */ }
@@ -286,7 +300,7 @@ export function createServer({ port }) {
           maybeAlert(state, `http://127.0.0.1:${port}/`).catch(() => {});
           return send(res, 200, { ok: true, updatedAt: state.updatedAt });
         }
-        if (req.method === 'DELETE') { await qbo.revoke(qboStore).catch(() => {}); setSecret('netsuite', null); setSecret('intacct', null); setSecret('stripe', null); deleteState(); return send(res, 200, { ok: true }); }
+        if (req.method === 'DELETE') { await qbo.revoke(qboStore).catch(() => {}); await xero.revoke(xeroStore).catch(() => {}); setSecret('netsuite', null); setSecret('intacct', null); setSecret('stripe', null); deleteState(); return send(res, 200, { ok: true }); }
       }
       if (p === '/api/alerts' && req.method === 'GET') {
         return send(res, 200, { passwordSet: !!loadSecrets().smtpPassword, log: loadLog().slice(-10).reverse() });
@@ -355,12 +369,40 @@ export function createServer({ port }) {
           return back('qbo-connected');
         } catch (e) { qboError = e.message; return back('qbo-error'); }
       }
+      if (p === '/connect/xero/start' && req.method === 'GET') {
+        const home = (hash) => { res.writeHead(302, { Location: `http://127.0.0.1:${port}/#${hash}`, 'Cache-Control': 'no-store' }); res.end(); };
+        if (!registration()) return home('register-xero');
+        xeroError = null;
+        try {
+          res.writeHead(302, { Location: await xero.authorizeUrl(port), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+          return res.end();
+        } catch (e) { xeroError = e.message; return home('xero-error'); }
+      }
+      if (p === '/connect/xero/callback' && req.method === 'GET') {
+        const back = (hash) => { res.writeHead(302, { Location: `http://127.0.0.1:${port}/#${hash}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); res.end(); };
+        const q = url.searchParams;
+        if (!xero.takeState(q.get('state') || '')) { xeroError = 'The Xero sign-in expired or did not start here. Try again.'; return back('xero-error'); }
+        if (q.get('error')) { xeroError = q.get('error') === 'access_denied' ? 'Xero access was not granted.' : `Xero sign-in failed (${q.get('error')}).`; return back('xero-error'); }
+        try {
+          xeroStore.set(await xero.exchangeCode(q.get('code'), port));
+          return back('xero-connected');
+        } catch (e) { xeroError = e.message; return back('xero-error'); }
+      }
+      if (p === '/api/connect/xero/sync' && req.method === 'POST') {
+        try { return send(res, 200, await syncXero()); } catch (e) { xeroError = e.message; return send(res, 400, { error: e.message }); }
+      }
+      if (p === '/api/connect/xero/disconnect' && req.method === 'POST') {
+        await xero.revoke(xeroStore);
+        const st = loadState();
+        if (st?.connections?.xero) { delete st.connections.xero; saveState(st); }
+        return send(res, 200, { ok: true });
+      }
       if (p === '/api/connect/status' && req.method === 'GET') {
         const t = qboStore.get();
         const reg = registration();
         const conn = loadState()?.connections || {};
         const other = (k) => ({ available: true, connected: !!secretOf(k), error: connErrors[k] || null, company: conn[k]?.company || null, lastSync: conn[k]?.lastSync || null });
-        return send(res, 200, { registration: reg ? { name: reg.name, company: reg.company, email: reg.email } : null, quickbooks: { available: qbo.available(), mode: qbo.config().mode, connected: !!t, env: t?.env || qbo.config().env, error: qboError, company: conn.quickbooks?.company || null, lastSync: conn.quickbooks?.lastSync || null }, netsuite: other('netsuite'), intacct: other('intacct'), stripe: other('stripe') });
+        return send(res, 200, { registration: reg ? { name: reg.name, company: reg.company, email: reg.email } : null, quickbooks: { available: qbo.available(), mode: qbo.config().mode, connected: !!t, env: t?.env || qbo.config().env, error: qboError, company: conn.quickbooks?.company || null, lastSync: conn.quickbooks?.lastSync || null }, xero: { available: await xero.available(), mode: xero.config().mode, connected: !!xeroStore.get(), error: xeroError, company: conn.xero?.company || null, lastSync: conn.xero?.lastSync || null }, netsuite: other('netsuite'), intacct: other('intacct'), stripe: other('stripe') });
       }
       // NetSuite and Stripe: save credentials (after the free registration),
       // refresh, disconnect. Credentials are checked by a first refresh and

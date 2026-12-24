@@ -1,4 +1,4 @@
-import { loadSample, qboStartUrl, connectSystem } from '../app.js';
+import { loadSample, qboStartUrl, xeroStartUrl, connectSystem } from '../app.js';
 
 const SYSTEMS = [
   ['QuickBooks Online', 'Sign in with Intuit. Reads bank balances, open invoices and open bills.'],
@@ -23,9 +23,10 @@ export function render(app) {
         <p>${d}</p>
         ${n === 'Upload files' ? '<a class="btn small" href="#upload">Upload files</a>'
     : n === 'QuickBooks Online' && app.connect?.quickbooks?.available ? `<a class="btn small" href="${qboStartUrl()}">Connect QuickBooks</a>`
+      : n === 'Xero' && app.connect?.xero?.available ? `<a class="btn small" href="${xeroStartUrl()}">Connect Xero</a>`
       : n === 'NetSuite' ? '<button class="btn small" data-act="ns-on">Connect NetSuite</button>'
       : n === 'Sage Intacct' ? '<button class="btn small" data-act="si-on">Connect Sage Intacct</button>'
-      : '<span class="badge">Coming soon. Upload Xero exports for now.</span>'}
+      : `<span class="badge">${n === 'Xero' ? 'Not available right now. Upload Xero exports instead.' : 'Not available right now. Upload files instead.'}</span>`}
       </div>`).join('')}
     </div>
     <div class="promise">

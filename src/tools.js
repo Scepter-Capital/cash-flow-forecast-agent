@@ -12,7 +12,7 @@ import { DELAY_ORDERS } from './engine/plan.js';
 import { money, shortDate } from './engine/format.js';
 import { addDays, todayLocal } from './engine/dates.js';
 import { buildWorkbook } from './export.js';
-import { loadState, saveState, dataDir, syncQuickBooks, syncNetSuite, syncIntacct, syncStripe, loadSecrets } from './server.js';
+import { loadState, saveState, dataDir, syncQuickBooks, syncXero, syncNetSuite, syncIntacct, syncStripe, loadSecrets } from './server.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DISCLAIMER = 'Educational tool. Not accounting, lending, investment or tax advice.';
@@ -111,7 +111,7 @@ async function findApp() {
 export const TOOLS = [
   {
     name: 'start_app',
-    description: 'Open the Cash Flow Forecast app in the browser (starts it if needed) and return its address. Use when the founder wants to build, see or change their forecast, connect QuickBooks, NetSuite or Stripe, or upload files.',
+    description: 'Open the Cash Flow Forecast app in the browser (starts it if needed) and return its address. Use when the founder wants to build, see or change their forecast, connect QuickBooks, Xero, NetSuite, Sage Intacct or Stripe, or upload files.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     async run() {
       let url = await findApp();
@@ -226,17 +226,18 @@ export const TOOLS = [
   },
   {
     name: 'refresh_data',
-    description: 'Refresh the forecast from the connected accounting system (QuickBooks, NetSuite or Sage Intacct) and Stripe, so it uses today\'s balances, invoices and bills.',
+    description: 'Refresh the forecast from the connected accounting system (QuickBooks, Xero, NetSuite or Sage Intacct) and Stripe, so it uses today\'s balances, invoices and bills.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     async run() {
       const state = need();
       const sec = loadSecrets();
       const out = [];
       if (state.source === 'quickbooks' && sec.qbo) out.push(...(await syncQuickBooks()).summary);
+      else if (state.source === 'xero' && sec.xero) out.push(...(await syncXero()).summary);
       else if (state.source === 'netsuite' && sec.netsuite) out.push(...(await syncNetSuite()).summary);
       else if (state.source === 'intacct' && sec.intacct) out.push(...(await syncIntacct()).summary);
       if (sec.stripe && loadState()?.connections?.stripe) out.push(...(await syncStripe()).summary);
-      if (!out.length) return { text: 'Nothing is connected to refresh from. Upload new files in the app (start_app), or connect QuickBooks, NetSuite, Sage Intacct or Stripe there.' };
+      if (!out.length) return { text: 'Nothing is connected to refresh from. Upload new files in the app (start_app), or connect QuickBooks, Xero, NetSuite, Sage Intacct or Stripe there.' };
       return { text: ['Refreshed.', ...out.map((x) => `- ${x}`)].join('\n') };
     },
   },

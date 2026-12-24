@@ -30,7 +30,7 @@ function route() {
   const m = /^week-(\d+)(?:\/(in|out))?$/.exec(h);
   if (m) { app.ui.week = Math.max(0, Number(m[1]) - 1); app.ui.weekFocus = m[2] || null; return 'week'; }
   if (h === 'upload') return 'upload';
-  if (h === 'qbo-connected' || h === 'qbo-error' || h === 'register-quickbooks') return h;
+  if (h === 'qbo-connected' || h === 'qbo-error' || h === 'register-quickbooks' || h === 'xero-connected' || h === 'xero-error' || h === 'register-xero') return h;
   return VIEWS[h] && !VIEWS[h].hidden ? h : 'dashboard';
 }
 
@@ -99,6 +99,7 @@ export function setState(state) {
 // ---------- accounting connections ----------
 
 export const qboStartUrl = () => `http://localhost:${location.port || 80}/connect/quickbooks/start`;
+export const xeroStartUrl = () => `http://localhost:${location.port || 80}/connect/xero/start`;
 
 export async function loadConnections() {
   try { app.connect = await api('/api/connect/status'); } catch { app.connect = null; }
@@ -123,7 +124,7 @@ export async function syncQuickBooks({ quiet = false } = {}) {
 }
 
 // NetSuite (beta) and Stripe: credentials pasted into a dialog.
-const NAMES = { quickbooks: 'QuickBooks', netsuite: 'NetSuite', intacct: 'Sage Intacct', stripe: 'Stripe' };
+const NAMES = { quickbooks: 'QuickBooks', xero: 'Xero', netsuite: 'NetSuite', intacct: 'Sage Intacct', stripe: 'Stripe' };
 function landed({ state, summary }) {
   app.ui.importSummary = summary;
   app.ui.syncError = null;
@@ -268,6 +269,19 @@ async function connectReturn() {
     render();
     openRegister('quickbooks', async () => { await loadConnections(); location.href = qboStartUrl(); });
     return true;
+  }
+  if (app.tab === 'xero-connected') { app.tab = 'dashboard'; history.replaceState(null, '', '#dashboard'); await syncSystem('xero'); return true; }
+  if (app.tab === 'register-xero') {
+    app.tab = 'dashboard';
+    history.replaceState(null, '', app.state ? '#dashboard' : '#');
+    render();
+    openRegister('xero', async () => { await loadConnections(); location.href = xeroStartUrl(); });
+    return true;
+  }
+  if (app.tab === 'xero-error') {
+    app.tab = 'dashboard';
+    history.replaceState(null, '', '#dashboard');
+    app.ui.syncError = (await loadConnections())?.xero?.error || 'Xero sign-in did not finish.';
   }
   if (app.tab === 'qbo-error') {
     app.tab = 'dashboard';

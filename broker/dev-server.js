@@ -7,6 +7,9 @@ const routes = {
   '/api/qbo/callback': () => import('./api/qbo/callback.js'),
   '/api/qbo/token': () => import('./api/qbo/token.js'),
   '/api/qbo/revoke': () => import('./api/qbo/revoke.js'),
+  '/api/xero/callback': () => import('./api/xero/callback.js'),
+  '/api/xero/token': () => import('./api/xero/token.js'),
+  '/api/xero/revoke': () => import('./api/xero/revoke.js'),
 };
 export function serve(port = Number(process.env.PORT) || 4900) {
   const srv = http.createServer(async (req, res) => {

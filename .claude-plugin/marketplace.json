@@ -19,7 +19,7 @@
     {
       "name": "cash-flow-forecast",
       "source": "./",
-      "description": "A rolling 13-week cash flow forecast that builds itself from QuickBooks, NetSuite, Stripe or exported files. Ask \"can I make payroll in week 6?\". Runs on your computer; your financial data stays there."
+      "description": "A rolling 13-week cash flow forecast that builds itself from QuickBooks, Xero, NetSuite, Sage Intacct, Stripe or exported files. Ask \"can I make payroll in week 6?\". Runs on your computer; your financial data stays there."
     }
   ]
 }

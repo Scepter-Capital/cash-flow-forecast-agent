@@ -1,7 +1,7 @@
 {
   "name": "cash-flow-forecast",
   "version": "0.1.0",
-  "description": "A rolling 13-week cash flow forecast that builds itself from QuickBooks, NetSuite, Stripe or exported files. Ask \"can I make payroll in week 6?\" or \"what if this customer pays late?\". Runs on your computer; your financial data stays there.",
+  "description": "A rolling 13-week cash flow forecast that builds itself from QuickBooks, Xero, NetSuite, Sage Intacct, Stripe or exported files. Ask \"can I make payroll in week 6?\" or \"what if this customer pays late?\". Runs on your computer; your financial data stays there.",
   "author": {
     "name": "Scepter Capital",
     "url": "https://www.sceptercapital.net"
@@ -9,7 +9,7 @@
   "homepage": "https://github.com/Scepter-Capital/cash-flow-forecast-agent",
   "repository": "https://github.com/Scepter-Capital/cash-flow-forecast-agent",
   "license": "MIT",
-  "keywords": ["cash-flow", "13-week-cash-flow", "forecast", "quickbooks", "netsuite", "stripe", "founders"],
+  "keywords": ["cash-flow", "13-week-cash-flow", "forecast", "quickbooks", "xero", "netsuite", "stripe", "founders"],
   "mcpServers": {
     "cash-flow-forecast": {
       "command": "node",

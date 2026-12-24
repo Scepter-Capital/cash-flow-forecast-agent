@@ -47,6 +47,7 @@ One click gives you a workbook with live formulas: the 13-week forecast, every i
 | Source | How |
 |---|---|
 | **QuickBooks Online** | Click Connect, sign in with Intuit. Read-only. |
+| **Xero** | Click Connect, sign in with Xero and pick your organisation. Read-only. |
 | **NetSuite** (beta) | Your NetSuite admin creates a read-only access token once. The app walks them through it. |
 | **Sage Intacct** (beta) | Uses your company's own Sage Web Services licence (sender ID) and a read-only Web Services user. The app walks your admin through it. |
 | **Stripe** | Paste a restricted, read-only key. Adds the balance waiting in Stripe and its payout timing. |
@@ -138,9 +139,9 @@ node bin/cff.js
 
 **Do I need to know finance?** No. Every line is filled in for you and explained in plain words.
 
-**Can I use my own Intuit developer keys?** Yes. Put `QBO_CLIENT_ID` and `QBO_CLIENT_SECRET` in a `.env` file next to `package.json` and the app signs in directly, without the connection service.
+**Can I use my own Intuit or Xero developer keys?** Yes. Put `QBO_CLIENT_ID` and `QBO_CLIENT_SECRET` (or `XERO_CLIENT_ID` and `XERO_CLIENT_SECRET`) in a `.env` file next to `package.json` and the app signs in directly, without the connection service. For Xero, add `http://localhost:4813/connect/xero/callback` as a redirect URI on your Xero app.
 
-**Is Xero supported?** Upload your Xero exports today (aged receivables, aged payables, bank transactions). A direct connection is planned.
+**Is Xero supported?** Yes. Connect directly, or upload your Xero exports (aged receivables, aged payables, bank transactions).
 
 **Is this accounting or lending advice?** No. It is a planning tool built on the data and timing you provide.
 
