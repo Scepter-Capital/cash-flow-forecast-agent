@@ -4,6 +4,9 @@
     "name": "Scepter Capital",
     "url": "https://www.sceptercapital.net"
   },
+  "metadata": {
+    "description": "Free, open-source tools for founders from Scepter Capital: a 13-week cash flow forecast and a software exit agent. Both run on your computer."
+  },
   "plugins": [
     {
       "name": "software-exit-agent",
