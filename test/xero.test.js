@@ -8,6 +8,9 @@ import path from 'node:path';
 import { toImports, xdate, SCOPES } from '../src/connectors/xero.js';
 import { todayLocal, addDays } from '../src/engine/dates.js';
 
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const JWT1 = `${b64({ alg: 'none' })}.${b64({ authentication_event_id: 'ev-new' })}.sig`;
+
 const ms = (iso) => `/Date(${Date.parse(`${iso}T00:00:00Z`)}+0000)/`;
 
 test('Xero dates and scopes', () => {
@@ -66,7 +69,7 @@ test('connect Xero (direct keys), refresh rotates the token, disconnect revokes'
         assert.equal(req.headers.authorization, `Basic ${Buffer.from('xid:xsecret').toString('base64')}`);
         seen.token.push(p.get('grant_type'));
         n++;
-        return res.end(JSON.stringify({ access_token: `acc${n}`, refresh_token: `ref${n}`, expires_in: p.get('grant_type') === 'authorization_code' ? 0 : 1800 }));
+        return res.end(JSON.stringify({ access_token: n === 1 ? JWT1 : `acc${n}`, refresh_token: `ref${n}`, expires_in: p.get('grant_type') === 'authorization_code' ? 0 : 1800 }));
       }
       if (req.url === '/connect/revocation') { seen.revoked.push(p.get('token')); return res.end('{}'); }
       res.end('{}');
@@ -77,7 +80,10 @@ test('connect Xero (direct keys), refresh rotates the token, disconnect revokes'
     const u = new URL(req.url, 'http://x');
     seen.api.push(`${req.method} ${u.pathname}${u.search}`);
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    if (u.pathname === '/connections' && req.method === 'GET') return res.end(JSON.stringify([{ id: 'conn-1', tenantId: 't-1', tenantType: 'ORGANISATION', tenantName: 'Demo Company (Global)' }]));
+    if (u.pathname === '/connections' && req.method === 'GET') return res.end(JSON.stringify([
+      { id: 'conn-0', tenantId: 't-0', tenantType: 'ORGANISATION', tenantName: 'Older Org', authEventId: 'ev-old', createdDateUtc: '2027-01-01T00:00:00', updatedDateUtc: '2027-01-02T00:00:00' },
+      { id: 'conn-1', tenantId: 't-1', tenantType: 'ORGANISATION', tenantName: 'Demo Company (Global)', authEventId: 'ev-new', createdDateUtc: '2026-12-01T00:00:00', updatedDateUtc: '2026-12-01T00:00:00' },
+    ]));
     if (req.method === 'DELETE') { seen.deleted.push(u.pathname); return res.end(''); }
     if (req.headers['xero-tenant-id'] !== 't-1' || !/^Bearer acc/.test(req.headers.authorization)) { res.writeHead(401); return res.end('{}'); }
     const page = Number(u.searchParams.get('page') || 1);

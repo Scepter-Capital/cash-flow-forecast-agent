@@ -80,6 +80,10 @@ async function brokerToken(body) {
   return shape(j);
 }
 
+function authEvent(jwt) {
+  try { return JSON.parse(Buffer.from(String(jwt).split('.')[1], 'base64url').toString()).authentication_event_id || null; } catch { return null; }
+}
+
 // After sign-in: pick the organisation the user chose.
 export async function exchangeCode(code, port) {
   const c = config();
@@ -88,8 +92,12 @@ export async function exchangeCode(code, port) {
     : await brokerToken({ code });
   const r = await fetch(`${API()}/connections`, { headers: { Authorization: `Bearer ${t.access}`, Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
   const list = await r.json().catch(() => []);
-  const orgs = (Array.isArray(list) ? list : []).filter((x) => (x.tenantType || 'ORGANISATION') === 'ORGANISATION')
-    .sort((a, b) => String(b.updatedDateUtc || '').localeCompare(String(a.updatedDateUtc || '')));
+  const all = (Array.isArray(list) ? list : []).filter((x) => (x.tenantType || 'ORGANISATION') === 'ORGANISATION')
+    .sort((a, b) => String(b.createdDateUtc || '').localeCompare(String(a.createdDateUtc || '')));
+  // Prefer the organisation(s) picked in this sign-in: they share its authentication event id.
+  const ev = authEvent(t.access);
+  const picked = ev ? all.filter((x) => x.authEventId === ev) : [];
+  const orgs = picked.length ? picked : all;
   if (!orgs.length) throw new Error('No Xero organisation was shared. Connect again and pick your organisation.');
   return { ...t, tenantId: orgs[0].tenantId, tenantName: orgs[0].tenantName, connectionId: orgs[0].id, mode: c.mode, connectedAt: new Date().toISOString() };
 }
