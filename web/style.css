@@ -134,7 +134,7 @@ table.grid { border-collapse: separate; border-spacing: 0; width: 100%; font-siz
 .card.ap { border-left-color: var(--out); }
 .card:hover { border-color: var(--ink); }
 .card.dragging { opacity: .4; }
-.card .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .n { font-weight: 600; overflow-wrap: anywhere; line-height: 1.3; }
 .card .a { font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; gap: 6px; margin-top: 2px; }
 .card .f { margin-top: 3px; display: flex; gap: 4px; flex-wrap: wrap; }
 .flag { font-size: 10px; padding: 0 5px; border-radius: 3px; background: var(--line-2); color: var(--ink-2); }
