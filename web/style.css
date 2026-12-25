@@ -153,6 +153,31 @@ table.grid { border-collapse: separate; border-spacing: 0; width: 100%; font-siz
 .legend { display: flex; gap: 16px; font-size: 12px; color: var(--ink-2); margin: 0 0 6px; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .legend .dashline { width: 18px; height: 0; border-top: 2px dashed var(--muted); border-radius: 0; vertical-align: 3px; }
+.barrows { list-style: none; margin: 0; padding: 0; }
+.barrows li { padding: 6px 0; border-bottom: 1px solid var(--line-2); font-size: 13px; }
+.barrows li:last-child { border-bottom: 0; }
+.barrows .br-name { display: block; overflow-wrap: anywhere; margin-bottom: 3px; }
+.barrows .br-bar { display: flex; align-items: center; gap: 8px; }
+.barrows .br-bar i { display: block; height: 10px; border-radius: 0 3px 3px 0; flex: none; }
+.barrows .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.barrows li > a { display: block; color: inherit; text-decoration: none; border-radius: 4px; margin: 0 -6px; padding: 0 6px; }
+.barrows li > a:hover, .toplist.linked a:hover { background: var(--ivory); }
+.barrows li > a:hover .br-name, .toplist.linked a:hover span:first-child { text-decoration: underline; }
+.toplist.linked li { padding: 0; }
+.toplist.linked a { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 8px 6px; margin: 0 -6px; color: inherit; text-decoration: none; border-radius: 4px; }
+.toplist.linked a span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-how { margin-bottom: 16px; }
+.dt-how p { margin: 4px 0 0; max-width: 900px; }
+.dt-total { text-align: right; }
+.dt-total span { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.dt-total b { font-family: var(--display); font-weight: 400; font-size: 34px; }
+.dt-table tfoot th, .dt-table tfoot td { text-align: left; padding: 8px 6px; border-top: 1px solid var(--line); font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.dt-table tfoot td.num { text-align: right; }
+.dt-table td { overflow-wrap: anywhere; }
+.dt-weeks { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.dt-weeks a { display: flex; flex-direction: column; padding: 6px 8px; border: 1px solid var(--line-2); border-radius: 4px; color: inherit; text-decoration: none; font-size: 12px; }
+.dt-weeks a:hover { border-color: var(--ink); }
+.dt-weeks a b { font-size: 13px; }
 .toplist { list-style: none; margin: 0; padding: 0; }
 .toplist li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-2); font-size: 13px; }
 .toplist li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

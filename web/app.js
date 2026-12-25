@@ -8,6 +8,7 @@ import * as checksView from './views/checks.js';
 import * as setupView from './views/setup.js';
 import * as welcomeView from './views/welcome.js';
 import * as weekView from './views/week.js';
+import * as detailView from './views/detail.js';
 import * as accountsView from './views/accounts.js';
 import * as uploadView from './views/upload.js';
 import { openRegister } from './views/register.js';
@@ -21,6 +22,7 @@ const VIEWS = {
   checks: { label: 'Checks', view: checksView },
   setup: { label: 'Setup', view: setupView },
   week: { label: 'Week', view: weekView, hidden: true },
+  detail: { label: 'Detail', view: detailView, hidden: true },
   upload: { label: 'Upload files', view: uploadView, hidden: true, noState: true },
 };
 
@@ -29,6 +31,8 @@ function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   const m = /^week-(\d+)(?:\/(in|out))?$/.exec(h);
   if (m) { app.ui.week = Math.max(0, Number(m[1]) - 1); app.ui.weekFocus = m[2] || null; return 'week'; }
+  const raw = location.hash.slice(1);
+  if (raw.startsWith('detail/')) { app.ui.detail = raw.slice(7); return 'detail'; }
   if (h === 'upload') return 'upload';
   if (h === 'qbo-connected' || h === 'qbo-error' || h === 'register-quickbooks' || h === 'xero-connected' || h === 'xero-error' || h === 'register-xero') return h;
   return VIEWS[h] && !VIEWS[h].hidden ? h : 'dashboard';
@@ -194,8 +198,8 @@ function tiles(r) {
   const fails = r.checks.filter((c) => !c.ok);
   const lowBad = r.low.amount < r.minBuffer;
   return `<section class="tiles" aria-label="Summary">
-    <div class="tile"><div class="k">Cash today</div><div class="v">${money(r.openingCash, { ccy: r.base, symbol: true })}</div><div class="s">${r.accounts.length} accounts, in ${esc(r.base)}</div></div>
-    <div class="tile ${lowBad ? 'bad' : ''}"><div class="k">Lowest point</div><div class="v">${money(r.low.amount, { ccy: r.base, symbol: true })}</div><div class="s">Week ${r.low.week + 1}, ending ${shortDate(r.weeks[r.low.week].end)}</div></div>
+    <div class="tile"><div class="k">Cash today</div><div class="v">${money(r.openingCash, { ccy: r.base, symbol: true })}</div><div class="s"><a href="#detail/opening">${r.accounts.length} accounts, in ${esc(r.base)}</a></div></div>
+    <div class="tile ${lowBad ? 'bad' : ''}"><div class="k">Lowest point</div><div class="v">${money(r.low.amount, { ccy: r.base, symbol: true })}</div><div class="s"><a href="#week-${r.low.week + 1}">Week ${r.low.week + 1}, ending ${shortDate(r.weeks[r.low.week].end)}</a></div></div>
     <div class="tile ${below ? 'bad' : ''}"><div class="k">Weeks below your buffer</div><div class="v">${below} of ${r.weeks.length}</div><div class="s">Buffer ${money(r.minBuffer, { ccy: r.base, symbol: true })}</div></div>
     <div class="tile ${fails.length ? 'warn' : ''}"><div class="k">Needs your attention</div><div class="v">${fails.length}</div><div class="s">${fails.length ? `<a href="#checks">See what to review</a>` : 'Nothing to review'}</div></div>
   </section>`;

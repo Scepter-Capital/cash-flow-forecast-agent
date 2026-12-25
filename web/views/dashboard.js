@@ -1,4 +1,6 @@
 import { esc, money, compact, shortDate, showTip, hideTip } from '../util.js';
+import { ROWS } from '/engine/forecast.js';
+import { AGE_BUCKETS, ageBucket, fxRate, customerTotals, href } from './detail.js';
 
 const W = 760;
 
@@ -128,9 +130,112 @@ function flowChart(r) {
   </svg>`;
 }
 
+// ---------- cash bridge: cash today, each line of the forecast, cash in the last week ----------
+const BRIDGE_NAMES = {
+  ar: 'Customers', newSales: 'New sales', otherIn: 'Other in', draw: 'Credit drawn',
+  ap: 'Supplier bills', payroll: 'Payroll', recurring: 'Regular bills', oneTime: 'One-time',
+  card: 'Credit cards', tax: 'Sales tax', principal: 'Loan repaid', interest: 'Interest',
+};
+function bridgeSteps(r) {
+  const sum = (k) => r.rows[k].reduce((a, b) => a + b, 0);
+  const steps = [{ name: 'Cash today', full: 'Cash today', v: r.opening[0], total: true, href: href('opening') }];
+  const inK = ROWS.filter((x) => x.section === 'in').map((x) => x.key);
+  const outK = ROWS.filter((x) => x.section === 'out').map((x) => x.key);
+  for (const k of [...inK, ...outK]) {
+    const v = sum(k);
+    if (Math.abs(v) >= 0.5) steps.push({ name: BRIDGE_NAMES[k] || k, full: ROWS.find((x) => x.key === k).label, v, href: href('row', k) });
+  }
+  const fin = sum('transfers') + sum('fx');
+  if (Math.abs(fin) >= 0.5) steps.push({ name: 'Transfers, FX', full: 'Transfers and currency gain / (loss)', v: fin, href: href('row', 'fin') });
+  steps.push({ name: `Week ${r.weeks.length}`, full: `Cash at the end of week ${r.weeks.length}`, v: r.ending[r.ending.length - 1], total: true, href: href('ending') });
+  return steps;
+}
+function wrapWords(text, maxW) {
+  const out = []; let cur = '';
+  for (const w of text.split(' ')) {
+    const t = cur ? `${cur} ${w}` : w;
+    if (cur && textW(t) > maxW) { out.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+function bridgeChart(r, steps) {
+  const H = 270; const m = { l: 10, r: 10, t: 22, b: 44 };
+  let run = 0;
+  const segs = steps.map((s) => {
+    if (s.total) { run = s.v; return { ...s, a: 0, b: s.v }; }
+    const a = run; run += s.v; return { ...s, a, b: run };
+  });
+  const lo = Math.min(0, ...segs.map((s) => Math.min(s.a, s.b)));
+  const hi = Math.max(1000, ...segs.map((s) => Math.max(s.a, s.b)));
+  const span = hi - lo || 1;
+  // m.t leaves room for labels above the bars; a bar under zero gets 18px more below for its label
+  const plotH = H - m.t - m.b - (lo < 0 ? 18 : 0);
+  const y = (v) => m.t + plotH * (1 - (v - lo) / span);
+  const n = segs.length; const step = (W - m.l - m.r) / n;
+  const bw = Math.min(34, step * 0.62);
+  const xc = (i) => m.l + step * i + step / 2;
+  const y0 = y(0);
+  let s = `<line class="zero" x1="${m.l}" x2="${W - m.r}" y1="${y0}" y2="${y0}"/>`;
+  let ax = '';
+  segs.forEach((g, i) => {
+    const top = y(Math.max(g.a, g.b)); const bot = y(Math.min(g.a, g.b));
+    const col = g.total ? '#0B0B0C' : g.v > 0 ? '#2F6F9F' : '#E9531F';
+    const h = Math.max(1, bot - top);
+    s += `<rect x="${(xc(i) - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${col}"/>`;
+    // the value sits clear of its own bar: above it when the bar is above zero, below it when the bar is under zero
+    const under = g.total ? g.v < 0 : Math.max(g.a, g.b) <= 0;
+    const ly = under ? bot + 15 : top - 6;
+    s += label({ x: xc(i), y: ly, anchor: 'middle' }, compact(g.v), { bold: !!g.total });
+    wrapWords(g.name, step - 4).slice(0, 2).forEach((w, j) => {
+      ax += `<text x="${xc(i).toFixed(1)}" y="${H - m.b + 18 + j * 15}" text-anchor="middle">${esc(w)}</text>`;
+    });
+  });
+  const hits = segs.map((g, i) => `<a href="${g.href}" aria-label="${esc(g.full)}: ${esc(money(g.v))}. See how it is calculated."><rect class="hit" data-b="${i}" x="${(m.l + step * i).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${H}" fill="transparent"/></a>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cash bridge from cash today to cash at the end of week ${r.weeks.length}.">
+    ${s}<g class="axis">${ax}</g>${hits}
+  </svg>`;
+}
+
+// ---------- bar rows for the side panels ----------
+function barRows(items, sym, { color = '#2F6F9F' } = {}) {
+  const max = Math.max(...items.map((x) => x.v), 0);
+  return `<ul class="barrows">${items.map((x) => `<li data-tip="${esc(x.tip || '')}"><a href="${x.href}">
+      <span class="br-name">${esc(x.name)}</span>
+      <span class="br-bar">${x.v >= 0.5 ? `<i style="width:max(3px, calc((100% - 6.5em) * ${(max ? x.v / max : 0).toFixed(4)}));background:${x.color || color}"></i>` : ''}<span class="num">${money(x.v, sym)}</span></span>
+    </a></li>`).join('')}</ul>`;
+}
+
 export function render(app) {
   const r = app.result;
   const sym = { ccy: r.base, symbol: true };
+  const fxTo = (ccy) => fxRate(app, ccy);
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+
+  // where the money goes: every money-out line over the 13 weeks
+  const outs = ROWS.filter((x) => x.section === 'out')
+    .map((x) => ({ name: x.label, v: -r.rows[x.key].reduce((a, b) => a + b, 0), href: href('row', x.key) }))
+    .filter((x) => x.v >= 0.5).sort((a, b) => b.v - a.v);
+  const outTotal = outs.reduce((s, x) => s + x.v, 0);
+  outs.forEach((x) => { x.tip = `<b>${esc(x.name)}</b><div class="row"><span>Next ${r.weeks.length} weeks</span><span>${money(x.v, sym)}</span></div><div class="row"><span>Share of money out</span><span>${pct(x.v, outTotal)}%</span></div>`; });
+
+  // who pays you: customer invoices collected inside the forecast
+  const custAll = customerTotals(r).map((x) => ({ ...x, href: href('customer', x.name) }));
+  const custTotal = custAll.reduce((s, x) => s + x.v, 0);
+  const custTop = custAll.slice(0, 5);
+  const custRest = custAll.slice(5);
+  const custRows = custTop.concat(custRest.length ? [{ name: `${custRest.length} other customer${custRest.length > 1 ? 's' : ''}`, v: custRest.reduce((s, x) => s + x.v, 0), color: '#9DBBD3', href: href('customer', '*others') }] : []);
+  custRows.forEach((x) => { x.tip = `<b>${esc(x.name)}</b><div class="row"><span>Expected in ${r.weeks.length} weeks</span><span>${money(x.v, sym)}</span></div><div class="row"><span>Share of customer payments</span><span>${pct(x.v, custTotal)}%</span></div>`; });
+  const top1 = custAll[0];
+
+  // receivables by age: every open invoice, by days past its due date
+  const age = AGE_BUCKETS.map((b, i) => ({ name: b.name, color: b.color, v: 0, n: 0, href: href('age', String(i)) }));
+  for (const i of r.ar) { const b = age[ageBucket(i, r)]; b.v += Number(i.amount) * fxTo(i.currency); b.n += 1; }
+  const arTotal = age.reduce((s, x) => s + x.v, 0);
+  const pastDue = arTotal - age[0].v;
+  age.forEach((x) => { x.tip = `<b>${esc(x.name)}</b><div class="row"><span>${x.n} invoice${x.n === 1 ? '' : 's'}</span><span>${money(x.v, sym)}</span></div><div class="row"><span>Share of what you are owed</span><span>${pct(x.v, arTotal)}%</span></div>`; });
+
+  const steps = bridgeSteps(r);
   // runway: average weekly operating burn
   const opNet = r.weeks.map((_, w) => r.totals.in[w] - r.rows.draw[w] + r.totals.out[w]);
   const avg = opNet.reduce((a, b) => a + b, 0) / opNet.length;
@@ -164,7 +269,7 @@ export function render(app) {
       <p class="sub" style="margin-top:8px"><a href="#timing">Review or change on the Timing board</a></p>
     </div>` : '';
 
-  return `<div class="section-head"><div><h2>Dashboard</h2><p>Click any week on a chart to see every payment in it.</p></div></div>
+  return `<div class="section-head"><div><h2>Dashboard</h2><p>Click any bar, point or row to see exactly how the figure is calculated.</p></div></div>
   ${banner}
   <div class="dash">
     <div>
@@ -179,6 +284,12 @@ export function render(app) {
         <div class="legend"><span><i style="background:#2F6F9F"></i>Money in</span><span><i style="background:#E9531F"></i>Money out</span></div>
         ${flowChart(r)}
       </div>
+      <div class="panel chart" id="bridge-chart" style="margin-top:16px">
+        <h3>Cash bridge, next ${r.weeks.length} weeks</h3>
+        <p class="sub em">From cash today to cash at the end of week ${r.weeks.length}, in ${esc(r.base)}.</p>
+        <div class="legend"><span><i style="background:#2F6F9F"></i>Money in</span><span><i style="background:#E9531F"></i>Money out</span><span><i style="background:#0B0B0C"></i>Start and end</span></div>
+        ${bridgeChart(r, steps)}
+      </div>
     </div>
     <div>
       <div class="panel">
@@ -188,9 +299,21 @@ export function render(app) {
       </div>
       ${planPanel}
       ${needs.length ? `<div class="panel" style="margin-top:16px"><h3>Overdue invoices to place</h3><p class="sub">${needs.length} invoices worth ${money(needsT, sym)} are not in your cash yet. <a href="#timing">Give them a date</a>.</p></div>` : ''}
+      <div class="panel hoverrows" style="margin-top:16px">
+        <h3>Where the money goes</h3>
+        ${outs.length ? `<p class="sub">${money(outTotal, sym)} going out over the next ${r.weeks.length} weeks.</p>${barRows(outs, sym, { color: '#E9531F' })}` : '<p class="sub">No money going out in the forecast.</p>'}
+      </div>
+      <div class="panel hoverrows" style="margin-top:16px">
+        <h3>Who pays you</h3>
+        ${custAll.length ? `<p class="sub">${money(custTotal, sym)} from open invoices over the next ${r.weeks.length} weeks. ${esc(top1.name)} is ${pct(top1.v, custTotal)}% of it${custAll.length > 5 ? `, the top 5 are ${pct(custTop.reduce((a, x) => a + x.v, 0), custTotal)}%` : ''}.</p>${barRows(custRows, sym)}` : '<p class="sub">No customer invoices expected in the forecast.</p>'}
+      </div>
+      <div class="panel hoverrows" style="margin-top:16px">
+        <h3>Receivables by age</h3>
+        ${r.ar.length ? `<p class="sub">${money(arTotal, sym)} owed to you. ${pastDue >= 0.5 ? `${money(pastDue, sym)} (${pct(pastDue, arTotal)}%) is past due.` : 'None of it is past due.'}</p>${barRows(age, sym)}` : '<p class="sub">No open customer invoices.</p>'}
+      </div>
       <div class="panel" style="margin-top:16px">
         <h3>Largest payments, next 13 weeks</h3>
-        <ul class="toplist">${top.map(([k, v]) => `<li><span>${esc(k.split('|').slice(1).join('|'))}</span><span class="num">${money(v, sym)}</span></li>`).join('')}</ul>
+        <ul class="toplist linked">${top.map(([k, v]) => `<li><a href="${href('payee', k)}"><span>${esc(k.split('|').slice(1).join('|'))}</span><span class="num">${money(v, sym)}</span></a></li>`).join('')}</ul>
       </div>
     </div>
   </div>`;
@@ -210,6 +333,18 @@ export function bind(app, root) {
       showTip(`<b>Week ${i + 1}, ends ${shortDate(r.weeks[i].end)}</b><div class="row"><span>Cash at end</span><span>${money(r.ending[i], sym)}</span></div><div class="row"><span>${d < 0 ? 'Below' : 'Above'} buffer by</span><span>${money(Math.abs(d), sym)}</span></div><div class="row muted"><span>Click to see the week</span></div>`, e.clientX, e.clientY);
     });
     h.addEventListener('mouseleave', () => { hideTip(); xh.setAttribute('opacity', '0'); });
+  });
+  const steps = bridgeSteps(r);
+  root.querySelectorAll('#bridge-chart .hit').forEach((h) => {
+    h.addEventListener('mousemove', (e) => {
+      const g = steps[Number(h.dataset.b)];
+      showTip(`<b>${esc(g.full)}</b><div class="row"><span>${g.total ? 'Balance' : g.v > 0 ? 'Money in' : 'Money out'}</span><span>${money(g.v, sym)}</span></div><div class="row muted"><span>Click to see how it is calculated</span></div>`, e.clientX, e.clientY);
+    });
+    h.addEventListener('mouseleave', hideTip);
+  });
+  root.querySelectorAll('.hoverrows li[data-tip]').forEach((li) => {
+    li.addEventListener('mousemove', (e) => showTip(li.dataset.tip, e.clientX, e.clientY));
+    li.addEventListener('mouseleave', hideTip);
   });
   root.querySelectorAll('#flow-chart .hit').forEach((h) => {
     h.addEventListener('mousemove', (e) => {
