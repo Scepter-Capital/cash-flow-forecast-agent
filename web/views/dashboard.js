@@ -25,6 +25,48 @@ function bar(x, y0, y1, w, r = 4) {
   return `M${x},${y0}V${y1 - rr}Q${x},${y1} ${x + rr},${y1}H${x + w - rr}Q${x + w},${y1} ${x + w},${y1 - rr}V${y0}Z`;
 }
 
+
+// Data labels never touch the line, the dots, the buffer line, the axis labels or each other.
+// Tries spots around the point in order and takes the first clear one.
+const textW = (t, size = 11, bold = false) => t.length * size * (bold ? 0.6 : 0.56) + 2;
+function segHitsBox(a, b, x0, y0, x1, y1) {
+  const inside = (p) => p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1;
+  if (inside(a) || inside(b)) return true;
+  const cross = (p, q, r, s2) => {
+    const d = (q[0] - p[0]) * (s2[1] - r[1]) - (q[1] - p[1]) * (s2[0] - r[0]);
+    if (!d) return false;
+    const t = ((r[0] - p[0]) * (s2[1] - r[1]) - (r[1] - p[1]) * (s2[0] - r[0])) / d;
+    const u = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / d;
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+  };
+  const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  return c.some((p, i) => cross(a, b, p, c[(i + 1) % 4]));
+}
+function placeLabel(text, px, py, { segs = [], dots = [], taken = [], bounds, size = 11, bold = false }) {
+  const w = textW(text, size, bold); const h = size + 2; const pad = 3;
+  // candidate spots, nearest first: beside the point, then above and below, stepping further out
+  const spots = [[10, 4, 'start'], [-10, 4, 'end']];
+  for (const dy of [-14, 20, -22, 30, -30, 42, -40, -50, 56, -62, -76, -92]) for (const dx of [0, -24, 24, -48, 48, -72, 72]) spots.push([dx, dy, 'middle']);
+  for (const dy of [-10, 16, -24, 28]) for (const dx of [12, 24]) spots.push([dx, dy, 'start'], [-dx, dy, 'end']);
+  spots.sort((a, b) => Math.hypot(a[0], a[1] - 4) - Math.hypot(b[0], b[1] - 4));
+  let best = null;
+  for (const [dx, dy, anchor] of spots) {
+    const tx = px + dx; const ty = py + dy; // text baseline
+    const x0 = anchor === 'middle' ? tx - w / 2 : anchor === 'start' ? tx : tx - w;
+    const box = [x0 - pad, ty - h + 2 - pad, x0 + w + pad, ty + 2 + pad];
+    let bad = 0;
+    if (box[0] < bounds.x0 || box[2] > bounds.x1 || box[1] < bounds.y0 || box[3] > bounds.y1) bad += 100;
+    for (const [a, b] of segs) if (segHitsBox(a, b, ...box)) bad += 10;
+    for (const [cx, cy, r] of dots) if (cx + r > box[0] && cx - r < box[2] && cy + r > box[1] && cy - r < box[3]) bad += 10;
+    for (const t of taken) if (t[0] < box[2] && t[2] > box[0] && t[1] < box[3] && t[3] > box[1]) bad += 10;
+    if (!bad) { taken.push(box); return { x: tx, y: ty, anchor }; }
+    if (!best || bad < best.bad) best = { x: tx, y: ty, anchor, bad, box };
+  }
+  taken.push(best.box);
+  return best;
+}
+const label = (p, text, { bold = false } = {}) => `<text x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" text-anchor="${p.anchor}" font-size="11" ${bold ? 'font-weight="700"' : ''} fill="#0B0B0C" font-family="system-ui" stroke="#fff" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${esc(text)}</text>`;
+
 function cashChart(r) {
   const H = 270; const m = { l: 62, r: 70, t: 18, b: 36 };
   const vals = r.ending;
@@ -38,6 +80,15 @@ function cashChart(r) {
   const pts = vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
   const yb = y(r.minBuffer);
   const lowI = r.low.week;
+  // obstacles for data labels: the cash line, the buffer line, every dot
+  const P = vals.map((v, i) => [x(i), y(v)]);
+  const segs = P.slice(1).map((p, i) => [P[i], p]);
+  if (r.minBuffer > 0) segs.push([[m.l, yb], [W - m.r, yb]]);
+  const dots = P.map(([cx, cy]) => [cx, cy, 7]);
+  const opts = { segs, dots, taken: [], bounds: { x0: m.l + 2, x1: W - 2, y0: 0, y1: y(ticks[0]) - 1 } };
+  const last = vals.length - 1;
+  let labels = label(placeLabel(`Low ${compact(vals[lowI])}`, P[lowI][0], P[lowI][1], { ...opts, bold: true }), `Low ${compact(vals[lowI])}`, { bold: true });
+  if (lowI !== last) labels += label(placeLabel('Cash', P[last][0], P[last][1], opts), 'Cash');
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cash at the end of each week against your minimum buffer. Lowest point ${esc(money(r.low.amount))} in week ${lowI + 1}.">
     <g class="grid">${ticks.map((t) => `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/>`).join('')}</g>
     <g class="axis">${ticks.map((t) => `<text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${compact(t)}</text>`).join('')}
@@ -48,8 +99,7 @@ function cashChart(r) {
     ${ticks[0] < 0 ? `<line class="zero" x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}"/>` : ''}
     <polyline points="${pts}" fill="none" stroke="#E9531F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
     ${vals.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${v < r.minBuffer ? '#B3261E' : '#E9531F'}" stroke="#fff" stroke-width="2"/>`).join('')}
-    <text x="${lowI === vals.length - 1 ? x(lowI) + 8 : x(lowI)}" y="${lowI === vals.length - 1 ? y(vals[lowI]) + 4 : y(vals[lowI]) - 12}" text-anchor="${lowI === vals.length - 1 ? 'start' : 'middle'}" font-size="11" font-weight="700" fill="#0B0B0C" font-family="system-ui">Low ${compact(vals[lowI])}</text>
-    ${lowI === vals.length - 1 ? '' : `<text x="${x(vals.length - 1) + 8}" y="${y(vals[vals.length - 1]) + 4}" font-size="11" fill="#0B0B0C" font-family="system-ui">Cash</text>`}
+    ${labels}
     <line class="xh" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="#0B0B0C" stroke-width="1" opacity="0"/>
     ${vals.map((v, i) => `<a href="#week-${i + 1}" aria-label="Week ${i + 1}: cash at end ${esc(money(v))}. Open week detail."><rect class="hit" data-i="${i}" data-x="${x(i)}" x="${x(i) - step / 2}" y="${m.t}" width="${step}" height="${H - m.t - m.b}" fill="transparent"/></a>`).join('')}
   </svg>`;

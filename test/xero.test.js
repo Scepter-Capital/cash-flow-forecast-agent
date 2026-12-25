@@ -131,6 +131,16 @@ test('connect Xero (direct keys), refresh rotates the token, disconnect revokes'
     assert.equal(s.newSales[0].weeklyAmount, Math.round((4 * 3000) / 13 / 100) * 100);
     assert.ok(seen.api.some((x) => /BankTransactions\?where=Date%3E%3DDateTime%28\d{4}%2C\d+%2C\d+%29/.test(x)));
 
+    // switching to a different organisation starts a clean company instead of keeping the old name and currency
+    const sf = path.join(dir, 'state.json');
+    const old = JSON.parse(fs.readFileSync(sf));
+    old.company.name = 'Old Org'; old.company.baseCurrency = 'CAD'; old.connections.xero.company = 'Old Org';
+    fs.writeFileSync(sf, JSON.stringify(old));
+    const r2 = await post('/api/connect/xero/sync');
+    assert.equal(r2.j.state.company.name, 'Demo Company (Global)');
+    assert.equal(r2.j.state.company.baseCurrency, 'USD');
+    assert.ok(r2.j.summary.some((x) => /replaced the forecast for Old Org/.test(x)), JSON.stringify(r2.j.summary));
+
     const st = await fetch(`${base}/api/connect/status`).then((x) => x.json());
     assert.equal(st.xero.connected, true);
     assert.equal(st.xero.company, 'Demo Company (Global)');

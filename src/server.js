@@ -169,7 +169,10 @@ async function fillFx(state, summary) {
 
 async function applyPull(source, label, data, today, extra = {}) {
   const current = loadState();
-  const fresh = !current || current.source === 'sample';
+  // a different company from the one connected before starts clean, so names, currency and settings do not carry over
+  const before = current?.connections?.[current?.source]?.company;
+  const switched = !!current && current.source !== 'upload' && !!before && !!data.companyName && before !== data.companyName;
+  const fresh = !current || current.source === 'sample' || switched;
   const start = fresh ? blankState(today, { name: data.companyName, baseCurrency: data.home }) : current;
   const { state, summary } = applyImports(start, data.files, { today });
   state.source = source;
@@ -177,7 +180,7 @@ async function applyPull(source, label, data, today, extra = {}) {
   await fillFx(state, summary);
   const newCards = (data.cards || []).filter((c) => !(state.cards || []).some((x) => x.name === c.name));
   if (newCards.length) summary.push(`${newCards.length} credit card${newCards.length > 1 ? 's' : ''} found (${newCards.map((c) => c.name).join(', ')}). Add the due date and limit in Setup, Credit cards, so payments show up.`);
-  if (fresh) summary.unshift(`Connected to ${data.companyName} in ${label}.`);
+  if (fresh) summary.unshift(`Connected to ${data.companyName} in ${label}.${switched ? ` This replaced the forecast for ${before}.` : ''}`);
   if (!Number(state.company.minBuffer)) summary.push('Set the minimum cash you want to keep on hand in Setup, Company.');
   state.updatedAt = new Date().toISOString();
   saveState(state);
