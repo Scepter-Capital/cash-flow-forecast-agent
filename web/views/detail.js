@@ -1,5 +1,6 @@
 import { ROWS } from '/engine/forecast.js';
-import { diffDays } from '/engine/dates.js';
+import { diffDays, addDays } from '/engine/dates.js';
+import { payeeKey } from '/engine/recurring.js';
 import { esc, money, shortDate, longDate } from '../util.js';
 
 // Drill-down behind every figure on the dashboard charts.
@@ -27,7 +28,9 @@ export const customerTotals = (r) => {
   return [...m.entries()].map(([name, v]) => ({ name, v })).sort((a, b) => b.v - a.v);
 };
 export const href = (...parts) => `#detail/${parts.map((p) => encodeURIComponent(p)).join('/')}`;
+export const itemHref = (e) => href('item', e.refType || '', e.refId || '', String(e.week));
 
+const EVERY = { weekly: 'every week', biweekly: 'every two weeks', semimonthly: 'twice a month', monthly: 'every month', quarterly: 'every quarter', annual: 'every year' };
 const ROW_SHORT = {
   ar: 'customer payments', newSales: 'new sales', otherIn: 'other money in', draw: 'loan drawdowns',
   ap: 'supplier bills', payroll: 'payroll', recurring: 'regular bills', oneTime: 'one-time payments',
@@ -66,7 +69,7 @@ export function render(app) {
       total,
       html: `<table class="wk-table dt-table"><thead><tr><th>Item</th>${showCat ? '<th>Line</th>' : ''}<th>Date</th><th>Week</th><th class="num">Original amount × rate</th><th class="num">${esc(r.base)}</th></tr></thead><tbody>
         ${sorted.map((e) => `<tr>
-          <td>${esc(e.label)} <span class="muted">${esc(ref(e))}</span>${tag(e)}</td>
+          <td><a href="${itemHref(e)}">${esc(e.label)}</a> <span class="muted">${esc(ref(e))}</span>${tag(e)}</td>
           ${showCat ? `<td>${esc(ROWS.find((x) => x.key === e.category)?.label || e.category)}</td>` : ''}
           <td>${shortDate(e.date)}</td>
           <td><a href="#week-${e.week + 1}">Week ${e.week + 1}</a></td>
@@ -153,6 +156,109 @@ export function render(app) {
     total = t.total;
     how = `Every ${esc(ROW_SHORT[cat] || 'payment')} item for ${esc(label)} in the next ${N} weeks, added together.`;
     body = `<section class="panel"><h3>By week</h3>${weekStrip(evs)}</section><section class="panel" style="margin-top:16px"><h3>Every payment</h3>${t.html}</section>`;
+  } else if (kind === 'item') {
+    const [refType, refId, wk] = rest;
+    const w = Number(wk) || 0;
+    const evs = r.events.filter((e) => e.refType === refType && e.refId === refId && e.week === w);
+    const e0 = evs[0];
+    total = evs.reduce((s, e) => s + e.amountBase, 0);
+    title = e0 ? e0.label : 'Item';
+    const acc = (id) => r.accounts.find((a) => a.id === id);
+    const st = app.state;
+    const kv = (rows) => `<table class="wk-table dt-table dt-kv"><tbody>${rows.filter(Boolean).map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${v}</td></tr>`).join('')}</tbody></table>`;
+    const conv = e0 && e0.itemCurrency !== r.base ? ['Converted to ' + esc(r.base), `${money(e0.itemAmount)} ${esc(e0.itemCurrency)} × ${Math.abs(e0.amountBase / (e0.itemAmount || 1)).toFixed(4)} = ${money(e0.amountBase, sym)}`] : null;
+    const crumbWeek = `<a href="#week-${w + 1}">Week ${w + 1}</a>`;
+    if (!e0) {
+      body = '<p class="sub">This item is no longer in the forecast. <a href="#dashboard">Back to the dashboard</a>.</p>';
+    } else if (refType === 'newSales') {
+      const ns = (st.newSales || []).find((x) => x.id === refId) || {};
+      const lag = Number.isFinite(Number(ns.lagDays)) ? Number(ns.lagDays) : 30;
+      const g = Number(ns.growthPctPerMonth) || 0;
+      // the sale happened `lag` days before collection: find that week
+      let si = r.weeks.findIndex((wk2) => addDays(wk2.end, lag) === e0.date);
+      if (si < 0) si = w;
+      const factor = Math.pow(1 + g / 100, (si * 7) / 30.4375);
+      const fromBank = ns.source === 'bank-average';
+      how = `New sales are sales you have not invoiced yet, so no customer has paid them. The weekly amount ${fromBank ? 'is the average of the deposits into this account over the 13 weeks before the forecast started' : 'was set in <a href="#setup">Setup</a>'}${g ? `, grown by ${g}% a month` : ''}${lag ? `, and it is collected ${lag} day${lag === 1 ? '' : 's'} after the week of the sale` : ', and it is collected the same week'}.`;
+      // who actually paid into this account over the 13 weeks the average is built from
+      const from = addDays(r.start, -91);
+      const procs = r.accounts.filter((a) => a.type === 'processor' && a.processor && a.processor !== 'other').map((a) => a.processor);
+      const skipRe = procs.length && acc(ns.accountId)?.type !== 'processor' ? new RegExp(`\\b(${procs.join('|')})\\b`, 'i') : null;
+      const tx = (st.transactions || []).filter((t) => t.accountId === ns.accountId && Number(t.amount) > 0 && t.date >= from && t.date < r.start
+        && !/\b(transfer|xfer|payout|loan|advance|refund)\b/i.test(t.description || '') && !(skipRe && skipRe.test(t.description || '')));
+      const txSum = tx.reduce((a, t) => a + Number(t.amount), 0);
+      body = `<section class="panel"><h3>The calculation</h3>${kv([
+        ['Weekly new sales', fromBank && tx.length ? `${money(txSum)} deposited over 13 weeks ÷ 13 = ${money(txSum / 13)}, rounded to ${money(ns.weeklyAmount)} ${esc(ns.currency || r.base)}` : `${money(ns.weeklyAmount)} ${esc(ns.currency || r.base)} <span class="muted">${fromBank ? 'average weekly deposits, last 13 weeks' : 'set in Setup'}</span>`],
+        g ? ['Growth', `${g}% a month, so week ${si + 1} is ${money(ns.weeklyAmount)} × ${factor.toFixed(4)} = ${money(e0.itemAmount)}`] : null,
+        ['Sale week', `Week ${si + 1}, ending ${shortDate(r.weeks[si].end)}`],
+        ['Collected', `${lag ? `${lag} day${lag === 1 ? '' : 's'} later, ` : 'Same week, '}${shortDate(e0.date)}, in week ${w + 1}`],
+        ['Into account', esc(acc(ns.accountId)?.name || '')],
+        conv,
+      ])}<p class="sub" style="margin-top:8px">Change the weekly amount, growth or collection days in <a href="#setup">Setup</a>.</p></section>`;
+      if (tx.length) {
+        const by = new Map();
+        for (const t of tx) {
+          const k = payeeKey(t.description) || String(t.description || 'Unnamed').toLowerCase();
+          const g2 = by.get(k) || { name: String(t.description || 'Unnamed').trim(), n: 0, v: 0, last: '' };
+          g2.n += 1; g2.v += Number(t.amount); if (t.date > g2.last) g2.last = t.date;
+          by.set(k, g2);
+        }
+        const payers = [...by.values()].sort((a, b) => b.v - a.v);
+        const sum = payers.reduce((a, x) => a + x.v, 0);
+        body += `<section class="panel" style="margin-top:16px"><h3>Who paid you in the last 13 weeks</h3>
+          <p class="sub">${tx.length} deposits worth ${money(sum)} ${esc(ns.currency || r.base)} from ${shortDate(from)} to ${shortDate(addDays(r.start, -1))}. The last column splits this week's ${money(e0.amountBase, sym)} by the same mix. It is an estimate, not money anyone owes you yet.</p>
+          <table class="wk-table dt-table"><thead><tr><th>Payer</th><th class="num">Deposits</th><th>Last paid</th><th class="num">Received</th><th class="num">Share</th><th class="num">Est. this week</th></tr></thead><tbody>
+          ${payers.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${x.n}</td><td>${shortDate(x.last)}</td><td class="num">${money(x.v)}</td><td class="num">${Math.round((x.v / sum) * 100)}%</td><td class="num">${money(e0.amountBase * (x.v / sum), sym)}</td></tr>`).join('')}
+          </tbody><tfoot><tr><th colspan="3">Total</th><td class="num"><b>${money(sum)}</b></td><td class="num">100%</td><td class="num"><b>${money(e0.amountBase, sym)}</b></td></tr></tfoot></table></section>`;
+      } else {
+        body += `<section class="panel" style="margin-top:16px"><h3>Who paid you</h3><p class="sub">${fromBank ? 'The deposits this average came from are no longer stored.' : 'This amount was set in Setup, not taken from past deposits.'} Connect your accounting system or upload bank transactions to see who has been paying you.</p></section>`;
+      }
+    } else if (refType === 'ar' || refType === 'ap') {
+      const it = (refType === 'ar' ? r.ar : r.ap).find((x) => x.id === refId) || {};
+      const statusText = {
+        default: refType === 'ar' ? 'Expected on the due date.' : 'Paid on the due date.',
+        moved: 'Date set by you on the Timing board.',
+        planned: 'Overdue. The automatic plan placed it in this week.',
+        delayed: `Delayed ${it.daysLate} days by the automatic plan to protect your buffer.`,
+        overdue: 'Overdue, so it is paid in the first week.',
+      }[it.status] || '';
+      how = refType === 'ar'
+        ? `An open invoice from your accounting system. ${statusText}`
+        : `An open bill from your accounting system. ${statusText}`;
+      body = `<section class="panel"><h3>${refType === 'ar' ? 'Invoice' : 'Bill'}</h3>${kv([
+        [refType === 'ar' ? 'Customer' : 'Supplier', esc(it.customer || it.vendor || '')],
+        ['Number', esc(it.number || '')],
+        it.invoiceDate ? ['Issued', shortDate(it.invoiceDate)] : null,
+        ['Due', shortDate(it.dueDate || it.defaultDate)],
+        [refType === 'ar' ? 'Expected payment' : 'Payment date', `${shortDate(e0.date)}, ${crumbWeek}`],
+        ['Amount', `${money(it.amount)} ${esc(it.currency || r.base)}`],
+        Array.isArray(it.splits) && it.splits.length ? ['Split payments', it.splits.map((x) => `${shortDate(x.date)}: ${money(x.amount)}`).join(', ')] : null,
+        conv,
+      ])}<p class="sub" style="margin-top:8px">To change the date, use the <a href="#timing">Timing board</a>.</p></section>`;
+    } else if (refType === 'recurring') {
+      const rec = (st.recurring || []).find((x) => x.id === refId) || {};
+      how = `A repeating payment${rec.source === 'detected' ? ' found in your bank history' : ' you added in Setup'}. It is forecast at ${money(rec.amount)} ${esc(rec.currency || r.base)} ${esc(EVERY[rec.cadence] || 'on a schedule')}, from ${shortDate(rec.nextDate)}.`;
+      const key = payeeKey(rec.vendor || rec.name);
+      const past = (st.transactions || []).filter((t) => Number(t.amount) < 0 && t.accountId === rec.accountId && key && payeeKey(t.description) === key).sort((a, b) => (a.date < b.date ? 1 : -1));
+      body = `<section class="panel"><h3>The payment</h3>${kv([
+        ['How often', esc(rec.cadence || '')],
+        ['Amount', `${money(rec.amount)} ${esc(rec.currency || r.base)}${rec.source === 'detected' ? ' <span class="muted">median of the last 3 payments</span>' : ''}`],
+        ['This payment', `${shortDate(e0.date)}, ${crumbWeek}`],
+        ['From account', esc(acc(rec.accountId)?.name || '')],
+        conv,
+      ])}<p class="sub" style="margin-top:8px">Change or turn it off in <a href="#setup">Setup</a>.</p></section>
+      ${past.length ? `<section class="panel" style="margin-top:16px"><h3>Past payments it was found in</h3><table class="wk-table dt-table"><thead><tr><th>Bank description</th><th>Date</th><th class="num">Amount</th></tr></thead><tbody>${past.slice(0, 24).map((t) => `<tr><td>${esc(t.description)}</td><td>${shortDate(t.date)}</td><td class="num">${money(t.amount)}</td></tr>`).join('')}</tbody></table></section>` : ''}`;
+    } else {
+      const what = { oneTime: 'A one-time payment you planned in Setup.', tax: 'A sales tax remittance on the filing schedule in Setup.', card: 'The card statement balance, paid on its due date.', loan: 'A loan payment or draw from the terms in Setup.', transfer: 'A move between your own accounts. It does not change total cash.', payout: 'A payment processor paying out to your bank. It does not change total cash.' };
+      how = what[refType] || 'An item in the forecast.';
+      body = `<section class="panel">${kv([
+        ['Date', `${shortDate(e0.date)}, ${crumbWeek}`],
+        ['Account', esc(acc(e0.accountId)?.name || '')],
+        ['Amount', `${money(e0.itemAmount)} ${esc(e0.itemCurrency || r.base)}`],
+        conv,
+      ])}<p class="sub" style="margin-top:8px">Change it in <a href="#setup">Setup</a>${refType === 'card' || refType === 'loan' ? ' or <a href="#accounts">Accounts and credit</a>' : ''}.</p></section>`;
+    }
+    if (e0) title = `${e0.label}, week ${w + 1}`;
   } else {
     title = 'Not found';
     body = '<p>This detail is not available. <a href="#dashboard">Back to the dashboard</a>.</p>';

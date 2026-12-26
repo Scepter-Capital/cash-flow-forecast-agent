@@ -1,5 +1,6 @@
 import { ROWS } from '/engine/forecast.js';
 import { esc, money, shortDate, longDate } from '../util.js';
+import { href, itemHref } from './detail.js';
 
 // Everything that moves cash in one week, item by item.
 export function render(app) {
@@ -33,9 +34,9 @@ export function render(app) {
       if (!items.length) return '';
       const t = items.reduce((s, e) => s + e.amountBase, 0);
       return `<tbody>
-        <tr class="wk-cat"><th scope="rowgroup" colspan="3">${esc(row.label)}</th><td class="num">${money(t, sym)}</td></tr>
+        <tr class="wk-cat"><th scope="rowgroup" colspan="3"><a href="${href('row', row.key)}" title="Every item in this line over all weeks">${esc(row.label)}</a></th><td class="num">${money(t, sym)}</td></tr>
         ${items.map((e) => `<tr>
-          <td>${esc(e.label)} <span class="muted">${esc(ref(e))}</span> ${tag(e)}</td>
+          <td><a href="${itemHref(e)}">${esc(e.label)}</a> <span class="muted">${esc(ref(e))}</span> ${tag(e)}</td>
           <td class="muted">${shortDate(e.date)}</td>
           <td class="num muted">${e.itemCurrency && e.itemCurrency !== r.base ? `${money(e.itemAmount)} ${esc(e.itemCurrency)}` : ''}</td>
           <td class="num">${money(e.amountBase, sym)}</td></tr>`).join('')}
@@ -55,7 +56,7 @@ export function render(app) {
   return `<div class="section-head">
       <div><p class="crumb"><a href="#dashboard">Dashboard</a> / Week ${w + 1}</p>
       <h2>Week ${w + 1}: ${longDate(wk.start)} to ${longDate(wk.end)}</h2>
-      <p>Every payment in and out this week. To change when an invoice or bill lands, use the <a href="#timing">Timing board</a>.</p></div>
+      <p>Every payment in and out this week. Click any item to see how it is calculated. To change when an invoice or bill lands, use the <a href="#timing">Timing board</a>.</p></div>
       <div class="toolbar">${prev}${next}</div>
     </div>
     <section class="tiles wk-tiles">
