@@ -18,6 +18,7 @@ import * as intacct from './connectors/intacct.js';
 import * as xero from './connectors/xero.js';
 import { applyImports, blankState } from './engine/imports.js';
 import { buildWorkbook } from './export.js';
+import { publicBrand, readLogo, saveBrand, resetBrand, fromDataUrl, MAX_LOGO } from './brandstore.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const WEB = path.join(ROOT, 'web');
@@ -304,6 +305,27 @@ export function createServer({ port }) {
           return send(res, 200, { ok: true, updatedAt: state.updatedAt });
         }
         if (req.method === 'DELETE') { await qbo.revoke(qboStore).catch(() => {}); await xero.revoke(xeroStore).catch(() => {}); setSecret('netsuite', null); setSecret('intacct', null); setSecret('stripe', null); deleteState(); return send(res, 200, { ok: true }); }
+      }
+      if (p === '/api/brand') {
+        if (req.method === 'GET') return send(res, 200, publicBrand(dataDir()));
+        if (req.method === 'PUT') {
+          const body = JSON.parse(await readBody(req, Math.ceil(MAX_LOGO * 1.4) + 64 * 1024));
+          const patch = {};
+          if (body.logo === null) patch.logo = null; else if (body.logo) patch.logo = fromDataUrl(body.logo);
+          if (body.colors !== undefined) patch.colors = body.colors;
+          if (body.autoColors !== undefined) patch.autoColors = body.autoColors;
+          if (body.dismissed !== undefined) patch.dismissed = body.dismissed;
+          try { saveBrand(dataDir(), patch); } catch (e) { return send(res, 400, { error: e.message }); }
+          return send(res, 200, publicBrand(dataDir()));
+        }
+        if (req.method === 'DELETE') { resetBrand(dataDir()); return send(res, 200, publicBrand(dataDir())); }
+      }
+      if (p === '/api/brand/logo' && req.method === 'GET') {
+        const logo = readLogo(dataDir());
+        if (!logo) return send(res, 404, { error: 'No logo.' });
+        // an SVG can carry script: shown only as an image, never as a page
+        res.writeHead(200, { 'Content-Type': logo.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'Content-Disposition': 'inline; filename="logo"' });
+        return res.end(logo.data);
       }
       if (p === '/api/alerts' && req.method === 'GET') {
         return send(res, 200, { passwordSet: !!loadSecrets().smtpPassword, log: loadLog().slice(-10).reverse() });

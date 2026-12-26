@@ -40,6 +40,9 @@ A daily check on your computer emails you (and anyone you add) when a week is ab
 ### Excel export
 One click gives you a workbook with live formulas: the 13-week forecast, every item behind it, open invoices, open bills and accounts. Change an item in Excel and the totals and cash balances update. Negatives show in parentheses.
 
+### Your brand
+Add your company logo and brand colors in Setup, Branding, and the app carries them: your logo in the top bar, your colors on the buttons, tabs and charts. Upload a logo and the colors are picked from it; change any of them with a color picker or a hex code. If a color would be hard to read, the charts use a darker shade, and money in and money out always stay easy to tell apart. The agent offers to do this for you once, and the branding stays on your computer.
+
 ---
 
 ## Get your data in
@@ -117,6 +120,7 @@ node bin/cff.js
 | `explain_checks` | Each problem in plain English, with the fix |
 | `choose_delay_order` | Saves your choice of which bills get delayed first |
 | `refresh_data` | Pulls today's numbers from QuickBooks, NetSuite, Sage Intacct and Stripe |
+| `brand_app` | Adds your logo and brand colors to the app, or reports the current branding |
 | `export_excel` | Saves the Excel workbook |
 
 ---

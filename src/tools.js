@@ -1,6 +1,6 @@
 // Tools for the MCP server (Claude Code, Claude Desktop, Cursor). They read the
-// same local forecast the app uses. Only refresh_data, choose_delay_order and
-// export_excel change anything; what_if never saves.
+// same local forecast the app uses. Only refresh_data, choose_delay_order,
+// brand_app and export_excel change anything; what_if never saves.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,6 +12,8 @@ import { DELAY_ORDERS } from './engine/plan.js';
 import { money, shortDate } from './engine/format.js';
 import { addDays, todayLocal } from './engine/dates.js';
 import { buildWorkbook } from './export.js';
+import { publicBrand, saveBrand, resetBrand, LOGO_TYPES, loadBrand } from './brandstore.js';
+import { resolveBrand } from './engine/brand.js';
 import { loadState, saveState, dataDir, syncQuickBooks, syncXero, syncNetSuite, syncIntacct, syncStripe, loadSecrets } from './server.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -239,6 +241,55 @@ export const TOOLS = [
       if (sec.stripe && loadState()?.connections?.stripe) out.push(...(await syncStripe()).summary);
       if (!out.length) return { text: 'Nothing is connected to refresh from. Upload new files in the app (start_app), or connect QuickBooks, Xero, NetSuite, Sage Intacct or Stripe there.' };
       return { text: ['Refreshed.', ...out.map((x) => `- ${x}`)].join('\n') };
+    },
+  },
+  {
+    name: 'brand_app',
+    description: 'Brand the Cash Flow Forecast app with the company\'s own logo and colors, or check whether it is branded. With no arguments it reports the current branding. Give logo_path (a PNG, JPG, WebP or SVG file on this computer) and, if the founder knows them, hex colors for the top bar, accent and second color; without colors they are picked from the logo when the app next opens. decline: true records that the founder does not want branding, so the app stops asking. reset: true goes back to the standard look.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        logo_path: { type: 'string', description: 'Path to the logo file on this computer.' },
+        bar: { type: 'string', description: 'Hex color for the top bar behind the logo and tabs, such as #0B2545.' },
+        accent: { type: 'string', description: 'Hex color for buttons, the current tab, the cash line and money out.' },
+        second: { type: 'string', description: 'Hex color for money in on the charts.' },
+        decline: { type: 'boolean', description: 'The founder does not want the app branded.' },
+        reset: { type: 'boolean', description: 'Remove the logo and colors.' },
+      },
+      additionalProperties: false,
+    },
+    async run({ logo_path: lp, bar, accent, second, decline, reset } = {}) {
+      const dir = dataDir();
+      if (reset) { resetBrand(dir); return { text: 'Branding removed. The app is back to the standard look. Refresh the app page to see it.' }; }
+      if (decline) { saveBrand(dir, { dismissed: true }); return { text: 'Noted: no branding. The app will not ask again. The founder can still add a logo later in Setup, Branding.' }; }
+      const colors = { bar, accent, second };
+      const hasColors = Object.values(colors).some(Boolean);
+      if (!lp && !hasColors) {
+        const b = publicBrand(dir);
+        if (!b.on) return { text: b.dismissed ? 'Not branded. The founder said no to branding before; do not ask again unless they bring it up.' : 'Not branded yet. Ask the founder once whether they would like the app to carry their logo and brand colors.' };
+        const c = resolveBrand(b.colors || {}).colors;
+        return { text: `Branded${b.hasLogo ? ' with their logo' : ''}. Top bar ${c.bar}, accent ${c.accent}, second color ${c.second}.${b.autoColors ? ' Colors will be picked from the logo when the app next opens.' : ''} Change anything in the app under Setup, Branding.` };
+      }
+      const patch = {};
+      if (lp) {
+        const file = path.resolve(String(lp).replace(/^~(?=$|[\\/])/, os.homedir()));
+        const type = LOGO_TYPES[path.extname(file).slice(1).toLowerCase()];
+        if (!type) throw new Error('The logo must be a PNG, JPG, WebP or SVG file.');
+        if (!fs.existsSync(file)) throw new Error(`No file at ${file}.`);
+        patch.logo = { type, data: fs.readFileSync(file) };
+      }
+      if (hasColors) patch.colors = colors;
+      else if (lp && !loadBrand(dir).colors) patch.autoColors = true;
+      saveBrand(dir, patch);
+      const lines = ['Saved.'];
+      if (lp) lines.push(patch.autoColors ? 'Logo added. The app will pick its colors from the logo the next time it opens.' : 'Logo added.');
+      if (hasColors) {
+        const r = resolveBrand(loadBrand(dir).colors || {});
+        lines.push(`Colors: top bar ${r.colors.bar}, accent ${r.colors.accent}, second color ${r.colors.second}.`);
+        lines.push(...r.notes);
+      }
+      lines.push('Open the app with start_app, or refresh the page if it is open. Everything can be changed under Setup, Branding.');
+      return { text: lines.join('\n') };
     },
   },
   {

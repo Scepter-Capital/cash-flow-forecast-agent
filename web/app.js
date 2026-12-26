@@ -13,6 +13,7 @@ import * as accountsView from './views/accounts.js';
 import * as uploadView from './views/upload.js';
 import { openRegister } from './views/register.js';
 import { openConnect } from './views/connect.js';
+import { applyBrand, colorsFromLogo } from './brand.js';
 
 const VIEWS = {
   dashboard: { label: 'Dashboard', view: dashView, tiles: true },
@@ -47,6 +48,7 @@ export const app = {
   ui: { units: 'dollars', expanded: new Set(), filter: '', week: 0, weekFocus: null },
 };
 window.__cff = app; // for debugging and browser tests
+app.saveBrand = (patch) => saveBrand(patch);
 
 // ---------- data ----------
 
@@ -55,6 +57,28 @@ async function api(path, opts = {}) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
   return j;
+}
+
+// ---------- branding ----------
+
+export async function loadBrand() {
+  try { app.brand = await api('/api/brand'); } catch { app.brand = { on: false }; }
+  // the agent saved a logo without colours: pick them from the logo once
+  if (app.brand.autoColors && app.brand.hasLogo) {
+    try {
+      const colors = await colorsFromLogo(`/api/brand/logo?v=${encodeURIComponent(app.brand.updatedAt || '')}`);
+      app.brand = await api('/api/brand', { method: 'PUT', body: JSON.stringify({ colors, autoColors: false }) });
+    } catch { /* keep the default colours */ }
+  }
+  app.brandInfo = applyBrand(app.brand, app.state?.company?.name);
+  return app.brand;
+}
+
+export async function saveBrand(patch) {
+  app.brand = await api('/api/brand', { method: patch === null ? 'DELETE' : 'PUT', ...(patch === null ? {} : { body: JSON.stringify(patch) }) });
+  app.brandInfo = applyBrand(app.brand, app.state?.company?.name);
+  render();
+  return app.brand;
 }
 
 export function compute() {
@@ -170,6 +194,7 @@ export async function wipe() {
   await api('/api/state', { method: 'DELETE' });
   app.state = null;
   app.result = null;
+  await loadBrand();
   go('dashboard');
 }
 
@@ -223,7 +248,6 @@ export function render() {
   const f = focusKey();
   const scroll = [...main.querySelectorAll('[data-keep-scroll]')].map((el) => [el.dataset.keepScroll, el.scrollLeft, el.scrollTop]);
   const tabsEl = document.getElementById('tabs');
-  const co = document.getElementById('co');
 
   if (app.ui.syncing) {
     main.innerHTML = app.ui.syncing === 'stripe'
@@ -233,7 +257,6 @@ export function render() {
   }
   const errHtml = app.ui.syncError ? `<div class="banner bad"><span>${esc(app.ui.syncError)}</span><button class="btn small ghost" data-act="close-err">Close</button></div>` : '';
   if (!app.state) {
-    co.innerHTML = '';
     tabsEl.innerHTML = '';
     const v = app.tab === 'upload' ? uploadView : welcomeView;
     main.innerHTML = errHtml + v.render(app);
@@ -242,8 +265,6 @@ export function render() {
     return;
   }
   const r = app.result;
-  const src = { sample: 'Sample data', upload: 'Uploaded files', quickbooks: 'QuickBooks Online', xero: 'Xero', netsuite: 'NetSuite', intacct: 'Sage Intacct' }[app.state.source] || '';
-  co.innerHTML = `<b>${esc(app.state.company?.name || 'Your company')}</b><span>13 weeks from ${longDate(r.start)}, in ${esc(r.base)}</span>${src ? `<span class="badge">${esc(src)}</span>` : ''}`;
   const fails = r.checks.filter((c) => !c.ok).length;
   tabsEl.innerHTML = Object.entries(VIEWS).filter(([, v]) => !v.hidden).map(([k, v]) =>
     `<a href="#${k}" ${app.tab === k || (app.tab === 'week' && k === 'dashboard') ? 'aria-current="page"' : ''}>${v.label}${k === 'checks' && fails ? ` <span class="count" aria-label="${fails} to review">${fails}</span>` : ''}</a>`).join('');
@@ -329,7 +350,7 @@ window.addEventListener('hashchange', async () => {
     const { state } = await api('/api/state');
     app.state = state;
     app.tab = route();
-    await loadConnections();
+    await Promise.all([loadConnections(), loadBrand()]);
     compute();
     if (await connectReturn()) return;
     render();

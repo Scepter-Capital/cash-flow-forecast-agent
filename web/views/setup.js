@@ -1,6 +1,8 @@
 import { PROCESSORS, isRevolving, ONE_TIME_TYPES } from '/engine/forecast.js';
 import { DELAY_ORDERS } from '/engine/plan.js';
 import { addDays } from '/engine/dates.js';
+import { resolveBrand, normHex } from '/engine/brand.js';
+import { colorsFromLogo } from '../brand.js';
 import { esc, CURRENCIES, DAYS, uid, longDate } from '../util.js';
 import { update, wipe, app as appRef, qboStartUrl, xeroStartUrl, syncQuickBooks, disconnectQuickBooks, connectSystem, syncSystem, disconnectSystem } from '../app.js';
 
@@ -201,10 +203,73 @@ function usedCurrencies(s) {
 }
 
 const BLOCKS = [
-  ['company', 'Company'], ['plan', 'Automatic plan'], ['fx', 'Exchange rates'], ['banks', 'Bank accounts'], ['processors', 'Payment processors'],
+  ['company', 'Company'], ['brand', 'Branding'], ['plan', 'Automatic plan'], ['fx', 'Exchange rates'], ['banks', 'Bank accounts'], ['processors', 'Payment processors'],
   ['recurring', 'Regular payments'], ['newSales', 'New sales'], ['cards', 'Credit cards'], ['loans', 'Loans and credit lines'],
   ['taxes', 'Sales tax'], ['oneTime', 'One-time items'], ['transfers', 'Transfers'], ['alerts', 'Email alerts'], ['data', 'Your data'],
 ];
+
+const BRAND_FIELDS = [
+  ['bar', 'Top bar', 'Behind your logo and the tabs.'],
+  ['accent', 'Accent', 'Buttons, the current tab, the cash line and money out on the charts.'],
+  ['second', 'Second color', 'Money in on the charts.'],
+];
+function brandBlock(app) {
+  const b = app.brand || {};
+  const info = app.brandInfo || resolveBrand(b.colors || {});
+  const c = info.colors;
+  return `<section class="block" id="b-brand"><h3>Branding</h3><p>Put your company logo and brand colors on this app. They are saved on this computer only.</p>
+    <div class="brand-preview" aria-hidden="true"><img src="${b.hasLogo ? `/api/brand/logo?v=${encodeURIComponent(b.updatedAt || '')}` : '/logo.png'}" alt="" class="${b.hasLogo ? 'own' : ''}"><span class="bp-tab on">Dashboard</span><span class="bp-tab">Forecast</span><span class="bp-btn">Button</span><span class="bp-key"><i style="background:${info.chart.in}"></i>Money in <i style="background:${info.chart.out}"></i>Money out</span></div>
+    <div class="brand-row">
+      <div class="field"><label for="brand-logo">Logo</label>
+        <input type="file" id="brand-logo" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-brandfile>
+        <span class="hint">PNG, JPG, WebP or SVG, up to 1 MB. A wide logo with a transparent background works best.</span></div>
+      <div class="brand-btns">${b.hasLogo ? '<button class="btn small ghost" data-brand-act="pick">Pick colors from my logo</button><button class="btn small ghost" data-brand-act="nologo">Remove logo</button>' : ''}</div>
+    </div>
+    <div class="brand-colors">${BRAND_FIELDS.map(([k, l, h]) => `<div class="field brand-color"><label for="bc-${k}">${l}</label>
+      <span class="bc-in"><input type="color" id="bc-${k}" value="${c[k]}" data-brandc="${k}" aria-label="${l} color"><input type="text" value="${c[k]}" data-brandhex="${k}" maxlength="7" aria-label="${l} hex code" spellcheck="false"></span>
+      <span class="hint">${h}</span></div>`).join('')}</div>
+    ${info.notes.length ? `<ul class="brand-notes">${info.notes.map((n) => `<li>${n}</li>`).join('')}</ul>` : ''}
+    <p class="brand-err" id="brand-err" role="alert" hidden></p>
+    ${b.on ? '<p style="margin-top:12px"><button class="btn small ghost" data-brand-act="reset">Go back to the standard look</button></p>' : ''}
+  </section>`;
+}
+
+function bindBrand(app, root) {
+  const err = root.querySelector('#brand-err');
+  const fail = (e) => { err.textContent = e.message || String(e); err.hidden = false; };
+  const save = (patch) => app.saveBrand(patch).catch(fail);
+  const block = root.querySelector('#b-brand');
+  if (!block) return;
+  // keep these inputs away from the forecast's own change handler
+  block.addEventListener('change', (e) => e.stopPropagation());
+  block.addEventListener('input', (e) => e.stopPropagation());
+  block.querySelector('[data-brandfile]')?.addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    if (f.size > 1024 * 1024) return fail(new Error('The logo is over 1 MB. Export a smaller version (about 600 pixels wide is plenty).'));
+    const url = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(f); });
+    let colors;
+    try { colors = app.brand?.colors ? undefined : await colorsFromLogo(url); } catch { colors = undefined; }
+    app.ui.setupJump = 'brand';
+    save({ logo: url, ...(colors ? { colors } : {}) });
+  });
+  block.querySelectorAll('[data-brandc]').forEach((el) => el.addEventListener('change', () => { app.ui.setupJump = 'brand'; save({ colors: { [el.dataset.brandc]: el.value } }); }));
+  block.querySelectorAll('[data-brandhex]').forEach((el) => el.addEventListener('change', () => {
+    const h = normHex(el.value);
+    if (!h) return fail(new Error(`"${el.value}" is not a color code. Use a hex code such as #1F4E79.`));
+    app.ui.setupJump = 'brand';
+    save({ colors: { [el.dataset.brandhex]: h } });
+  }));
+  block.querySelectorAll('[data-brand-act]').forEach((el) => el.addEventListener('click', async () => {
+    app.ui.setupJump = 'brand';
+    const act = el.dataset.brandAct;
+    if (act === 'nologo') return save({ logo: null });
+    if (act === 'reset') return save(null);
+    if (act === 'pick') {
+      try { save({ colors: await colorsFromLogo(`/api/brand/logo?v=${encodeURIComponent(app.brand.updatedAt || '')}`) }); } catch (e) { fail(e); }
+    }
+  }));
+}
 
 export function render(app) {
   const s = app.state;
@@ -234,6 +299,8 @@ export function render(app) {
           <div class="field"><label for="f-buf">Minimum cash buffer (${esc(c.baseCurrency)})</label><input id="f-buf" type="number" step="1000" data-co="minBuffer" data-fk="co.buf" value="${c.minBuffer ?? 0}"></div>
           <div class="field"><label for="f-ar">Customers pay this many days after the invoice date</label><input id="f-ar" type="number" step="1" data-co="arDays" data-fk="co.ar" value="${c.arDays ?? 30}"></div>
         </div></section>
+
+      ${brandBlock(app)}
 
       <section class="block" id="b-plan"><h3>Automatic plan</h3><p>Sets the timing of invoices and bills to keep cash above your buffer. Dates you set by hand on the Timing board are never changed.</p>
         <div class="fields">
@@ -337,6 +404,7 @@ function parse(c, el) {
 }
 
 export function bind(app, root) {
+  bindBrand(app, root);
   if (app.ui.setupJump) {
     const id = app.ui.setupJump; app.ui.setupJump = null;
     requestAnimationFrame(() => root.querySelector(`#b-${id}`)?.scrollIntoView({ block: 'start' }));

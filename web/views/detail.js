@@ -1,6 +1,7 @@
 import { ROWS } from '/engine/forecast.js';
 import { diffDays, addDays } from '/engine/dates.js';
 import { payeeKey } from '/engine/recurring.js';
+import { pal } from '../brand.js';
 import { esc, money, shortDate, longDate } from '../util.js';
 
 // Drill-down behind every figure on the dashboard charts.
@@ -13,11 +14,11 @@ import { esc, money, shortDate, longDate } from '../util.js';
 // '#detail/payee/<cat>|<label>'  every payment to one payee
 
 export const AGE_BUCKETS = [
-  { name: 'Not yet due', color: '#2F6F9F', test: (d) => d <= 0, rule: 'due on or after' },
-  { name: '1 to 30 days late', color: '#E9531F', test: (d) => d >= 1 && d <= 30, rule: '1 to 30 days past due on' },
-  { name: '31 to 60 days late', color: '#E9531F', test: (d) => d >= 31 && d <= 60, rule: '31 to 60 days past due on' },
-  { name: '61 to 90 days late', color: '#B3261E', test: (d) => d >= 61 && d <= 90, rule: '61 to 90 days past due on' },
-  { name: 'Over 90 days late', color: '#B3261E', test: (d) => d > 90, rule: 'more than 90 days past due on' },
+  { name: 'Not yet due', get color() { return pal.in; }, test: (d) => d <= 0, rule: 'due on or after' },
+  { name: '1 to 30 days late', get color() { return pal.out; }, test: (d) => d >= 1 && d <= 30, rule: '1 to 30 days past due on' },
+  { name: '31 to 60 days late', get color() { return pal.out; }, test: (d) => d >= 31 && d <= 60, rule: '31 to 60 days past due on' },
+  { name: '61 to 90 days late', get color() { return pal.bad; }, test: (d) => d >= 61 && d <= 90, rule: '61 to 90 days past due on' },
+  { name: 'Over 90 days late', get color() { return pal.bad; }, test: (d) => d > 90, rule: 'more than 90 days past due on' },
 ];
 export const daysLate = (inv, r) => { const due = inv.dueDate || inv.defaultDate; return due ? diffDays(due, r.start) : 0; };
 export const ageBucket = (inv, r) => AGE_BUCKETS.findIndex((b) => b.test(daysLate(inv, r)));

@@ -1,5 +1,6 @@
 import { esc, money, compact, shortDate, showTip, hideTip } from '../util.js';
 import { ROWS } from '/engine/forecast.js';
+import { pal } from '../brand.js';
 import { AGE_BUCKETS, ageBucket, fxRate, customerTotals, href } from './detail.js';
 
 const W = 760;
@@ -99,8 +100,8 @@ function cashChart(r) {
     <line x1="${m.l}" x2="${W - m.r}" y1="${yb}" y2="${yb}" stroke="#0B0B0C" stroke-width="1.5" stroke-dasharray="5 4"/>
 ` : ''}
     ${ticks[0] < 0 ? `<line class="zero" x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}"/>` : ''}
-    <polyline points="${pts}" fill="none" stroke="#E9531F" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-    ${vals.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${v < r.minBuffer ? '#B3261E' : '#E9531F'}" stroke="#fff" stroke-width="2"/>`).join('')}
+    <polyline points="${pts}" fill="none" stroke="${pal.out}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${vals.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${v < r.minBuffer ? pal.bad : pal.out}" stroke="#fff" stroke-width="2"/>`).join('')}
     ${labels}
     <line class="xh" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="#0B0B0C" stroke-width="1" opacity="0"/>
     ${vals.map((v, i) => `<a href="#week-${i + 1}" aria-label="Week ${i + 1}: cash at end ${esc(money(v))}. Open week detail."><rect class="hit" data-i="${i}" data-x="${x(i)}" x="${x(i) - step / 2}" y="${m.t}" width="${step}" height="${H - m.t - m.b}" fill="transparent"/></a>`).join('')}
@@ -123,7 +124,7 @@ function flowChart(r) {
       ${ins.map((_, i) => `<text x="${m.l + step * i + step / 2}" y="${H - m.b + 18}" text-anchor="middle">${shortDate(r.weeks[i].end)}</text>`).join('')}</g>
     ${ins.map((v, i) => {
       const cx = m.l + step * i + step / 2;
-      return `<path d="${bar(cx - bw / 2, y0 - 1, y(v), bw)}" fill="#2F6F9F"/><path d="${bar(cx - bw / 2, y0 + 1, y(outs[i]), bw)}" fill="#E9531F"/>`;
+      return `<path d="${bar(cx - bw / 2, y0 - 1, y(v), bw)}" fill="${pal.in}"/><path d="${bar(cx - bw / 2, y0 + 1, y(outs[i]), bw)}" fill="${pal.out}"/>`;
     }).join('')}
     <line class="zero" x1="${m.l}" x2="${W - m.r}" y1="${y0}" y2="${y0}"/>
     ${ins.map((v, i) => `<a href="#week-${i + 1}/in" aria-label="Week ${i + 1}: money in ${esc(money(v))}. Open week detail."><rect class="hit" data-i="${i}" data-side="in" x="${m.l + step * i}" y="${m.t}" width="${step}" height="${y0 - m.t}" fill="transparent"/></a><a href="#week-${i + 1}/out" aria-label="Week ${i + 1}: money out ${esc(money(outs[i]))}. Open week detail."><rect class="hit" data-i="${i}" data-side="out" x="${m.l + step * i}" y="${y0}" width="${step}" height="${H - m.b - y0}" fill="transparent"/></a>`).join('')}
@@ -180,7 +181,7 @@ function bridgeChart(r, steps) {
   let ax = '';
   segs.forEach((g, i) => {
     const top = y(Math.max(g.a, g.b)); const bot = y(Math.min(g.a, g.b));
-    const col = g.total ? '#0B0B0C' : g.v > 0 ? '#2F6F9F' : '#E9531F';
+    const col = g.total ? pal.ink : g.v > 0 ? pal.in : pal.out;
     const h = Math.max(1, bot - top);
     s += `<rect x="${(xc(i) - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${col}"/>`;
     // the value sits clear of its own bar: above it when the bar is above zero, below it when the bar is under zero
@@ -198,7 +199,7 @@ function bridgeChart(r, steps) {
 }
 
 // ---------- bar rows for the side panels ----------
-function barRows(items, sym, { color = '#2F6F9F' } = {}) {
+function barRows(items, sym, { color = pal.in } = {}) {
   const max = Math.max(...items.map((x) => x.v), 0);
   return `<ul class="barrows">${items.map((x) => `<li data-tip="${esc(x.tip || '')}"><a href="${x.href}">
       <span class="br-name">${esc(x.name)}</span>
@@ -224,7 +225,7 @@ export function render(app) {
   const custTotal = custAll.reduce((s, x) => s + x.v, 0);
   const custTop = custAll.slice(0, 5);
   const custRest = custAll.slice(5);
-  const custRows = custTop.concat(custRest.length ? [{ name: `${custRest.length} other customer${custRest.length > 1 ? 's' : ''}`, v: custRest.reduce((s, x) => s + x.v, 0), color: '#9DBBD3', href: href('customer', '*others') }] : []);
+  const custRows = custTop.concat(custRest.length ? [{ name: `${custRest.length} other customer${custRest.length > 1 ? 's' : ''}`, v: custRest.reduce((s, x) => s + x.v, 0), color: `color-mix(in srgb, ${pal.in} 45%, #fff)`, href: href('customer', '*others') }] : []);
   custRows.forEach((x) => { x.tip = `<b>${esc(x.name)}</b><div class="row"><span>Expected in ${r.weeks.length} weeks</span><span>${money(x.v, sym)}</span></div><div class="row"><span>Share of customer payments</span><span>${pct(x.v, custTotal)}%</span></div>`; });
   const top1 = custAll[0];
 
@@ -269,25 +270,30 @@ export function render(app) {
       <p class="sub" style="margin-top:8px"><a href="#timing">Review or change on the Timing board</a></p>
     </div>` : '';
 
-  return `<div class="section-head"><div><h2>Dashboard</h2><p>Click any bar, point or row to see exactly how the figure is calculated.</p></div></div>
+  const SRC = { sample: 'Sample data', upload: 'Uploaded files', quickbooks: 'QuickBooks Online', xero: 'Xero', netsuite: 'NetSuite', intacct: 'Sage Intacct' };
+  const src = SRC[app.state.source] || '';
+  const b = app.brand || {};
+  const brandAsk = !b.on && !b.dismissed && app.state.source !== 'sample'
+    ? `<div class="banner brand-ask"><span><b>Make it yours.</b> Add your company logo and brand colors to this app. It takes a minute and stays on this computer.</span><span class="banner-actions"><a class="btn small" href="#setup" data-jump-to="brand">Brand the app</a><button class="btn small ghost" data-act="brand-no">No thanks</button></span></div>` : '';
+  return `${brandAsk}<div class="section-head"><div><h2 class="h-badge">Dashboard${src ? ` <span class="badge src">${esc(src)}</span>` : ''}</h2><p>Click any bar, point or row to see exactly how the figure is calculated.</p></div></div>
   ${banner}
   <div class="dash">
     <div>
       <div class="panel chart" id="cash-chart">
         <h3>Cash at the end of each week</h3>
         <p class="sub em">All accounts combined, in ${esc(r.base)}.</p>
-        <div class="legend"><span><i style="background:#E9531F"></i>Cash at end of week</span><span><i class="dashline"></i>Minimum buffer, ${money(r.minBuffer, sym)}</span></div>
+        <div class="legend"><span><i style="background:${pal.out}"></i>Cash at end of week</span><span><i class="dashline"></i>Minimum buffer, ${money(r.minBuffer, sym)}</span></div>
         ${cashChart(r)}
       </div>
       <div class="panel chart" id="flow-chart" style="margin-top:16px">
         <h3>Money in and money out</h3>
-        <div class="legend"><span><i style="background:#2F6F9F"></i>Money in</span><span><i style="background:#E9531F"></i>Money out</span></div>
+        <div class="legend"><span><i style="background:${pal.in}"></i>Money in</span><span><i style="background:${pal.out}"></i>Money out</span></div>
         ${flowChart(r)}
       </div>
       <div class="panel chart" id="bridge-chart" style="margin-top:16px">
         <h3>Cash bridge, next ${r.weeks.length} weeks</h3>
         <p class="sub em">From cash today to cash at the end of week ${r.weeks.length}, in ${esc(r.base)}.</p>
-        <div class="legend"><span><i style="background:#2F6F9F"></i>Money in</span><span><i style="background:#E9531F"></i>Money out</span><span><i style="background:#0B0B0C"></i>Start and end</span></div>
+        <div class="legend"><span><i style="background:${pal.in}"></i>Money in</span><span><i style="background:${pal.out}"></i>Money out</span><span><i style="background:${pal.ink}"></i>Start and end</span></div>
         ${bridgeChart(r, steps)}
       </div>
     </div>
@@ -301,7 +307,7 @@ export function render(app) {
       ${needs.length ? `<div class="panel" style="margin-top:16px"><h3>Overdue invoices to place</h3><p class="sub">${needs.length} invoices worth ${money(needsT, sym)} are not in your cash yet. <a href="#timing">Give them a date</a>.</p></div>` : ''}
       <div class="panel hoverrows" style="margin-top:16px">
         <h3>Where the money goes</h3>
-        ${outs.length ? `<p class="sub">${money(outTotal, sym)} going out over the next ${r.weeks.length} weeks.</p>${barRows(outs, sym, { color: '#E9531F' })}` : '<p class="sub">No money going out in the forecast.</p>'}
+        ${outs.length ? `<p class="sub">${money(outTotal, sym)} going out over the next ${r.weeks.length} weeks.</p>${barRows(outs, sym, { color: pal.out })}` : '<p class="sub">No money going out in the forecast.</p>'}
       </div>
       <div class="panel hoverrows" style="margin-top:16px">
         <h3>Who pays you</h3>
@@ -321,6 +327,7 @@ export function render(app) {
 
 export function bind(app, root) {
   const r = app.result;
+  root.querySelector('[data-act="brand-no"]')?.addEventListener('click', () => app.saveBrand({ dismissed: true }));
   root.querySelectorAll('[data-jump-to]').forEach((a) => a.addEventListener('click', () => { app.ui.setupJump = a.dataset.jumpTo; }));
   const sym = { ccy: r.base, symbol: true };
   const cash = root.querySelector('#cash-chart svg');

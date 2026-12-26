@@ -24,7 +24,7 @@ test('MCP tools answer from the local forecast', async () => {
     const init = await c.call('initialize', { protocolVersion: '2025-06-18' });
     assert.equal(init.result.serverInfo.name, 'cash-flow-forecast');
     const list = await c.call('tools/list', {});
-    assert.deepEqual(list.result.tools.map((t) => t.name), ['start_app', 'forecast_summary', 'week_detail', 'what_if', 'explain_checks', 'choose_delay_order', 'refresh_data', 'export_excel']);
+    assert.deepEqual(list.result.tools.map((t) => t.name), ['start_app', 'forecast_summary', 'week_detail', 'what_if', 'explain_checks', 'choose_delay_order', 'refresh_data', 'brand_app', 'export_excel']);
 
     let r = await c.tool('forecast_summary');
     assert.equal(r.isError, true);
