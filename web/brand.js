@@ -8,17 +8,15 @@ export function applyBrand(brand, companyName) {
   const root = document.documentElement.style;
   for (const [k, v] of Object.entries(r.vars)) root.setProperty(k, v);
   pal.in = r.chart.in; pal.out = r.chart.out;
+  // the browser tab icon always stays the Scepter Capital mark, even when branded
   const img = document.querySelector('#logo img');
-  const icon = document.querySelector('link[rel="icon"]');
   if (brand?.hasLogo) {
     const src = `/api/brand/logo?v=${encodeURIComponent(brand.updatedAt || '')}`;
     img.src = src; img.alt = companyName || 'Company logo';
     img.classList.add('own');
-    icon.href = src;
   } else {
     img.src = '/logo.png'; img.alt = 'Scepter Capital';
     img.classList.remove('own');
-    icon.href = '/favicon.png';
   }
   document.title = brand?.on && companyName ? `${companyName} · Cash Flow Forecast` : 'Cash Flow Forecast';
   return r;
